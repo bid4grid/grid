@@ -897,378 +897,502 @@
     drawTelemetryBar(ctx, w, h, teleText);
   }
 
+
   // =========================================================================
-  // 4. OVERHEAD UTILITY POLE FRAMING & HARDWARE CAD ELEVATION (CLEAN CAD)
+  // 4b. REWRITTEN drawPoleFraming — three pole types, balloon callouts,
+  //     hit-zone map for click-to-identify, "road recognition" descriptions
   // =========================================================================
   function drawPoleFraming(canvas, poleData, activeItem) {
     var c = initCanvas(canvas);
     var ctx = c.ctx, w = c.w, h = c.h, t = c.t;
 
-    var hasXfmr = (poleData && typeof poleData.hasTransformer === 'boolean') ? poleData.hasTransformer : true;
+    var poleType = (poleData && poleData.poleType) || (poleData && poleData.hasTransformer === false ? 'tangent' : 'transformer');
     var primKV = (poleData && poleData.primary_kV) ? poleData.primary_kV : 13.2;
 
-    // Header banner
+    // ── Titles ──────────────────────────────────────────────────────────────
+    var titles = {
+      transformer: 'TRANSFORMER SERVICE POLE  —  What you see at the end of your street',
+      recloser: 'RECLOSER PROTECTION POLE  —  What you see mid-feeder on main roads',
+      tangent: 'TANGENT PASS-THROUGH POLE  —  What you see on straight rural runs'
+    };
     ctx.fillStyle = t.primary;
-    ctx.font = '500 14px system-ui, sans-serif';
+    ctx.font = '600 13px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    var headerTitle = hasXfmr
-      ? 'OVERHEAD TRANSFORMER POLE FRAMING & NESC CLEARANCE ELEVATION'
-      : 'OVERHEAD TANGENT PASS-THROUGH POLE FRAMING (NESC RULE 235/238)';
-    ctx.fillText(headerTitle, 20, 24);
+    ctx.fillText(titles[poleType] || titles.transformer, 20, 22);
 
     ctx.fillStyle = t.muted;
-    ctx.font = '11px system-ui, sans-serif';
-    var headerSubtitle = hasXfmr
-      ? 'Class 4 Slender Pole: ' + primKV + ' kV Crossarm, Fused Cutout, 50 kVA Can & Secondary Drop'
-      : 'Class 4 Slender Pole: ' + primKV + ' kV Continuous Straight-Through Phases on Pin Insulators & MGN';
-    ctx.fillText(headerSubtitle, 20, 38);
+    ctx.font = '10.5px system-ui, sans-serif';
+    var subtitles = {
+      transformer: primKV + ' kV primary → 100A fuse cutout → 50 kVA can → 120/240 V service drop to your meter',
+      recloser: primKV + ' kV primary → automatic recloser (self-resetting circuit breaker with built-in CT) → continues down feeder',
+      tangent: primKV + ' kV 3-phase conductors pass straight through on pin insulators — no step-down, no service here'
+    };
+    ctx.fillText(subtitles[poleType] || subtitles.transformer, 20, 36);
 
-    var px = 280;
-    var groundY = 350;
+    // ── Layout constants ────────────────────────────────────────────────────
+    var px = 300;   // pole centre x
+    var groundY = 358;   // grade level y
+    var armY = 72;    // 33 ft  primary phases / crossarm
+    var mgnY = 238;   // 24 ft  MGN neutral
+    var commsY = 300;   // 20 ft  telecom
 
-    // Earth ground line (Grade 0 ft)
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(20, groundY, 480, 45);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(20, groundY);
-    ctx.lineTo(500, groundY);
-    ctx.stroke();
-
-    ctx.fillStyle = t.muted;
-    ctx.font = '9.5px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('GROUND LEVEL / GRADE (0 ft)', 24, groundY - 6);
-    ctx.fillText('Buried Setting (6 ft depth in soil)', 24, groundY + 20);
-
-    // ==========================================
-    // 1. ELEVATION & NESC CLEARANCE LADDER (LEFT COLUMN)
-    // Cleanly spaced dimensions - zero text/line collisions!
-    // ==========================================
-    var armY = 68;      // 33 ft (Primary phases)
-    var cutY_pos = 114; // 30 ft (Cutout)
-    var mgnY = 230;     // 24 ft (System Neutral)
-    var commsY = 295;   // 20 ft (Telecom attachment)
-
-    // Vertical datum dimension line
-    var dimX = 180;
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(dimX, armY);
-    ctx.lineTo(dimX, groundY);
-    ctx.stroke();
-
-    // Elevation ticks & labels (Cleanly placed to the left of dimX)
-    function drawDatumTick(y, ftStr, labelStr, color) {
-      ctx.strokeStyle = color || '#94a3b8';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(dimX - 4, y);
-      ctx.lineTo(dimX + 4, y);
-      ctx.stroke();
-
-      ctx.fillStyle = color || t.text;
-      ctx.font = '500 10px system-ui, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(ftStr, dimX - 8, y + 3);
-
-      ctx.font = '9px system-ui, sans-serif';
-      ctx.fillStyle = t.muted;
-      ctx.fillText(labelStr, dimX - 44, y + 3);
-    }
-
-    drawDatumTick(armY, '33 ft', 'Primary Phases', t.primary);
-    drawDatumTick(mgnY, '24 ft', 'MGN Neutral', t.ground);
-    drawDatumTick(commsY, '20 ft', 'Communications', '#1e293b');
-
-    // Rule 235 Dimension Bracket (Primary to Neutral = 48 inches / 4 ft)
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 1.5;
-    var brkX = dimX - 8;
-    ctx.beginPath();
-    ctx.moveTo(brkX, armY + 8);
-    ctx.lineTo(brkX, mgnY - 8);
-    ctx.stroke();
-    drawArrow(ctx, brkX, (armY + mgnY) / 2 - 10, brkX, armY + 2, '#0284c7', 4);
-    drawArrow(ctx, brkX, (armY + mgnY) / 2 + 10, brkX, mgnY - 2, '#0284c7', 4);
-
-    ctx.fillStyle = t.textBlue;
-    ctx.font = '500 10.5px system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('↕ 48" Rule 235', brkX - 6, (armY + mgnY) / 2 - 2);
-    ctx.font = '6.5px system-ui, sans-serif';
-    ctx.fillStyle = t.muted;
-    ctx.fillText('(Primary-to-Neutral)', brkX - 6, (armY + mgnY) / 2 + 8);
-
-    // Rule 238 Dimension Bracket (Neutral to Comms = 40 inches / 3.33 ft)
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(brkX, mgnY + 6);
-    ctx.lineTo(brkX, commsY - 6);
-    ctx.stroke();
-    drawArrow(ctx, brkX, (mgnY + commsY) / 2 - 8, brkX, mgnY + 2, '#d97706', 4);
-    drawArrow(ctx, brkX, (mgnY + commsY) / 2 + 8, brkX, commsY - 2, '#d97706', 4);
-
-    ctx.fillStyle = '#d97706';
-    ctx.font = '500 10.5px system-ui, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('↕ 40" Rule 238', brkX - 6, (mgnY + commsY) / 2 - 2);
-    ctx.font = '6.5px system-ui, sans-serif';
-    ctx.fillStyle = '#b45309';
-    ctx.fillText('(Worker Safety Zone)', brkX - 6, (mgnY + commsY) / 2 + 8);
-
-    // ==========================================
-    // 2. SLENDER WOOD POLE & FRAMING (CENTER)
-    // ==========================================
-    ctx.fillStyle = '#fef3c7'; // Natural pine
-    ctx.strokeStyle = '#b45309';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(px - 5, 50);
-    ctx.lineTo(px + 5, 50);
-    ctx.lineTo(px + 8, groundY + 40);
-    ctx.lineTo(px - 8, groundY + 40);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Crossarm (8-foot fir crossarm atop pole)
-    ctx.fillStyle = '#d97706';
-    ctx.fillRect(px - 90, armY - 3, 180, 7);
-    ctx.strokeStyle = '#92400e';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px - 90, armY - 3, 180, 7);
-
-    // Crossarm diagonal braces
+    // ── Ground fill ─────────────────────────────────────────────────────────
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(20, groundY, w - 40, 46);
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(20, groundY); ctx.lineTo(w - 40, groundY); ctx.stroke();
+    ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('GROUND LEVEL  (Grade 0 ft)  —  pole set 6 ft deep in soil', 26, groundY - 5);
+    ctx.fillText('Buried 6 ft', 26, groundY + 18);
+
+    // ── Elevation ladder (left) ─────────────────────────────────────────────
+    var dimX = 190;
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(dimX, armY); ctx.lineTo(dimX, groundY); ctx.stroke();
+
+    function datumTick(y, ft, label, col) {
+      col = col || '#94a3b8';
+      ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(dimX - 5, y); ctx.lineTo(dimX + 5, y); ctx.stroke();
+      ctx.fillStyle = col; ctx.font = '500 10px system-ui,sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText(ft, dimX - 8, y + 3);
+      ctx.font = '9px system-ui,sans-serif'; ctx.fillStyle = t.muted;
+      ctx.fillText(label, dimX - 50, y + 3);
+    }
+    datumTick(armY, '33 ft', 'Primary', t.primary);
+    datumTick(mgnY, '24 ft', 'Neutral', t.ground);
+    datumTick(commsY, '20 ft', 'Telecom', '#334155');
+
+    // NESC Rule 235 bracket
+    var brkX = dimX - 10;
+    ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(brkX, armY + 6); ctx.lineTo(brkX, mgnY - 6); ctx.stroke();
+    drawArrow(ctx, brkX, (armY + mgnY) / 2 - 10, brkX, armY + 2, '#0284c7', 4);
+    drawArrow(ctx, brkX, (armY + mgnY) / 2 + 10, brkX, mgnY - 2, '#0284c7', 4);
+    ctx.fillStyle = '#0284c7'; ctx.font = '500 9.5px system-ui,sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('48" Rule 235', brkX - 4, (armY + mgnY) / 2 - 2);
+
+    // NESC Rule 238 bracket
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(brkX, mgnY + 6); ctx.lineTo(brkX, commsY - 6); ctx.stroke();
+    drawArrow(ctx, brkX, (mgnY + commsY) / 2 - 8, brkX, mgnY + 2, '#d97706', 4);
+    drawArrow(ctx, brkX, (mgnY + commsY) / 2 + 8, brkX, commsY - 2, '#d97706', 4);
+    ctx.fillStyle = '#d97706'; ctx.font = '500 9.5px system-ui,sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('40" Rule 238', brkX - 4, (mgnY + commsY) / 2 - 2);
+
+    // ── Wood pole ───────────────────────────────────────────────────────────
+    ctx.fillStyle = '#fef3c7'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(px - 65, armY + 4);
-    ctx.lineTo(px, armY + 36);
-    ctx.lineTo(px + 65, armY + 4);
+    ctx.moveTo(px - 5, 52); ctx.lineTo(px + 5, 52);
+    ctx.lineTo(px + 8, groundY + 42); ctx.lineTo(px - 8, groundY + 42);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // ── Crossarm ────────────────────────────────────────────────────────────
+    ctx.fillStyle = '#d97706'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1;
+    ctx.fillRect(px - 90, armY - 3, 180, 7);
+    ctx.strokeRect(px - 90, armY - 3, 180, 7);
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px - 65, armY + 4); ctx.lineTo(px, armY + 36); ctx.lineTo(px + 65, armY + 4);
     ctx.stroke();
 
-    // 3 Pin Insulators & Conductors
+    // ── 3 Phase conductors & pin insulators ─────────────────────────────────
     var pins = [
-      { x: px - 75, phase: 'Phase A (' + primKV + ' kV)', color: t.phaseA },
-      { x: px,      phase: 'Phase B (' + primKV + ' kV)', color: t.phaseB },
-      { x: px + 75, phase: 'Phase C (' + primKV + ' kV)', color: t.phaseC }
+      { x: px - 75, color: t.phaseA, label: 'Phase A' },
+      { x: px, color: t.phaseB, label: 'Phase B' },
+      { x: px + 75, color: t.phaseC, label: 'Phase C' }
     ];
-
-    pins.forEach(function (pin) {
+    // Conductor lines across the top
+    ctx.lineWidth = 1.8;
+    pins.forEach(function (p) {
+      ctx.strokeStyle = p.color;
+      ctx.beginPath(); ctx.moveTo(p.x - 20, armY - 19); ctx.lineTo(p.x + 20, armY - 19); ctx.stroke();
+    });
+    // Pin insulators
+    pins.forEach(function (p) {
       ctx.fillStyle = '#64748b';
-      ctx.fillRect(pin.x - 4, armY - 16, 8, 13);
-      ctx.beginPath();
-      ctx.arc(pin.x, armY - 16, 5, 0, Math.PI, true);
-      ctx.fill();
-
-      ctx.fillStyle = pin.color;
-      ctx.beginPath();
-      ctx.arc(pin.x, armY - 19, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      ctx.fillRect(p.x - 4, armY - 15, 8, 12);
+      ctx.beginPath(); ctx.arc(p.x, armY - 15, 5, 0, Math.PI, true); ctx.fill();
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, armY - 19, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
     });
 
-    var cutX = px - 38;
-    var xfX = px + 42, xfY = 168, xfW = 38, xfH = 54;
+    // ── Hit zones registry ───────────────────────────────────────────────────
+    var hitZones = [];
+    function reg(id, x, y, r) { hitZones.push({ id: id, x: x, y: y, r: r }); }
 
-    if (hasXfmr) {
-      // 2. Fused Cutout (Y = 114)
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(cutX, cutY_pos - 14);
-      ctx.lineTo(cutX, cutY_pos + 14);
-      ctx.stroke();
+    // ── BALLOON helper ───────────────────────────────────────────────────────
+    var balloonSeq = 0;
+    function balloon(bx, by, lx, ly, label, color) {
+      balloonSeq++;
+      color = color || t.primary;
+      var num = String(balloonSeq);
+      // Leader line
+      ctx.strokeStyle = color; ctx.lineWidth = 1.1;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(lx, ly); ctx.stroke();
+      ctx.setLineDash([]);
+      // Bubble
+      var r = 9;
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '700 9px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(num, lx, ly + 3);
+      // Label
+      var lDir = lx > px ? 1 : -1;
+      var labX = lx + (r + 4) * lDir;
+      ctx.fillStyle = color; ctx.font = '500 9.5px system-ui,sans-serif';
+      ctx.textAlign = lDir > 0 ? 'left' : 'right';
+      ctx.fillText(label, labX, ly + 3);
+    }
 
-      ctx.strokeStyle = '#d97706';
-      ctx.beginPath();
-      ctx.moveTo(cutX - 1, cutY_pos - 12);
-      ctx.lineTo(cutX + 10, cutY_pos + 10);
-      ctx.stroke();
+    // ══════════════════════════════════════════════════════════════════════════
+    // POLE TYPE BRANCHES
+    // ══════════════════════════════════════════════════════════════════════════
 
-      // 3. Lightning Surge Arrester (MOV)
+    if (poleType === 'transformer') {
+      // ── Component positions ────────────────────────────────────────────────
+      var cutX = px - 38, cutY = 118;
       var arrX = px - 18, arrY = 114;
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(arrX - 3.5, arrY - 10, 7, 20);
+      var xfX = px + 46, xfY = 172, xfW = 40, xfH = 56;
 
-      // Primary Jumper from Phase A to Cutout
-      ctx.strokeStyle = t.phaseA;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(px - 75, armY - 19);
-      ctx.lineTo(cutX, cutY_pos - 14);
-      ctx.stroke();
+      // ── Primary jumper Phase A → cutout ───────────────────────────────────
+      ctx.strokeStyle = t.phaseA; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(px - 75, armY - 19); ctx.lineTo(cutX, cutY - 14); ctx.stroke();
 
-      // Cutout to Transformer Primary Bushing
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(cutX + 10, cutY_pos + 10);
-      ctx.lineTo(xfX - 12, xfY - xfH / 2 - 12);
-      ctx.stroke();
+      // ── 1. Lightning arrester (MOV) ───────────────────────────────────────
+      ctx.fillStyle = '#1e3a5f';
+      ctx.fillRect(arrX - 4, arrY - 14, 8, 24);
+      // Fins
+      [-8, -3, 2, 7].forEach(function (dy) {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(arrX - 6, arrY + dy, 12, 2);
+      });
+      ctx.strokeStyle = t.phaseA; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px - 75, armY - 19); ctx.lineTo(arrX, arrY - 14); ctx.stroke();
+      drawGroundSymbol(ctx, arrX, arrY + 12, 10);
+      reg('arrester', arrX, arrY, 14);
 
-      // 4. Pole-Mount Transformer Can (Sleek light metallic grey #f8fafc with #475569 outline)
-      ctx.fillStyle = '#f8fafc';
+      // ── 2. Fused cutout ────────────────────────────────────────────────────
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cutX, cutY - 16); ctx.lineTo(cutX, cutY + 16); ctx.stroke();
+      ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.moveTo(cutX - 1, cutY - 13); ctx.lineTo(cutX + 11, cutY + 11); ctx.stroke();
+      // Pivot dot
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath(); ctx.arc(cutX - 1, cutY - 13, 3, 0, Math.PI * 2); ctx.fill();
+      reg('cutout', cutX, cutY, 18);
+
+      // ── 3. Jumper cutout → xfmr primary bushing ───────────────────────────
+      ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(cutX + 11, cutY + 11); ctx.lineTo(xfX - xfW / 2 - 2, xfY - xfH / 2 - 10); ctx.stroke();
+
+      // ── 4. Transformer can ────────────────────────────────────────────────
+      // Can body — metallic grey with subtle gradient effect
+      ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 2;
       ctx.fillRect(xfX - xfW / 2, xfY - xfH / 2, xfW, xfH);
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1.5;
       ctx.strokeRect(xfX - xfW / 2, xfY - xfH / 2, xfW, xfH);
-
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(xfX - xfW / 2 - 2, xfY - xfH / 2 - 3, xfW + 4, 4);
-      ctx.fillRect(px + 6, xfY - 12, xfX - xfW / 2 - px - 6, 7);
-
-      // Transformer Bushings
+      // Tank top mounting band
       ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(xfX - 12, xfY - xfH / 2 - 12, 6, 9);
-      ctx.fillStyle = '#cbd5e1';
-      [-8, 0, 8].forEach(function (ox) {
-        ctx.fillRect(xfX + ox - 2, xfY - 5, 4, 7);
+      ctx.fillRect(xfX - xfW / 2 - 3, xfY - xfH / 2 - 4, xfW + 6, 5);
+      // Mounting bracket to pole
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px + 7, xfY - 10); ctx.lineTo(xfX - xfW / 2, xfY - 10); ctx.stroke();
+      // Transformer winding symbol (two circles) inside can
+      ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(xfX - 8, xfY + 4, 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(xfX + 8, xfY + 4, 7, 0, Math.PI * 2); ctx.stroke();
+      // Nameplate
+      ctx.fillStyle = '#1e293b'; ctx.font = '700 7.5px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('50 kVA', xfX, xfY - 8);
+      ctx.fillStyle = t.muted; ctx.font = '6.5px system-ui,sans-serif';
+      ctx.fillText(primKV + 'kV / 120-240V', xfX, xfY - 1);
+      // Primary bushing (top)
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(xfX - xfW / 2 + 6, xfY - xfH / 2 - 10, 7, 8);
+      // Secondary bushings (bottom) — 3 terminals
+      [-10, 0, 10].forEach(function (ox) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(xfX + ox - 3, xfY + xfH / 2, 6, 8);
+      });
+      reg('transformer', xfX, xfY, 24);
+
+      // ── 5. Secondary service triplex ──────────────────────────────────────
+      ctx.strokeStyle = t.accent; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(xfX + xfW / 2, xfY + 8);
+      ctx.quadraticCurveTo(xfX + xfW / 2 + 30, xfY + 20, px + 130, xfY - 10);
+      ctx.stroke();
+      reg('servicedrop', px + 130, xfY - 10, 14);
+
+      // ── 6. Insulators callout ─────────────────────────────────────────────
+      reg('insulator', px - 75, armY - 19, 12);
+      reg('crossarm', px, armY, 14);
+
+      // ── BALLOONS ──────────────────────────────────────────────────────────
+      balloonSeq = 0;
+      balloon(px - 75, armY - 19, px - 110, armY - 38, '15 kV Pin Insulator', t.primary);
+      balloon(px, armY + 2, px - 10, armY + 48, '8 ft Fir Crossarm', '#92400e');
+      balloon(arrX, arrY, px - 90, arrY + 30, 'Lightning Arrester (MOV)', '#0f172a');
+      balloon(cutX, cutY, px - 95, cutY + 44, '100A Expulsion Cutout', '#d97706');
+      balloon(xfX, xfY, px + 90, xfY + 55, '50 kVA Transformer Can', t.accent);
+      balloon(px + 130, xfY - 10, px + 140, xfY + 24, '120/240 V Service Drop', t.accent);
+      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'Multi-Ground Neutral (MGN)', t.ground);
+      balloon(px - 8, commsY, px - 90, commsY + 36, 'Telecom Strand', '#334155');
+
+      // ── Road-recognition note ─────────────────────────────────────────────
+      var noteX = 530, noteY = 56, noteW = 290, noteH = 272;
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
+      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
+
+      var items = [
+        { n: '①', title: 'Three wires on crossarm', body: 'The top 3 conductors are the 13 kV primary. Thicker than telephone wire, spaced ~30 in apart.' },
+        { n: '②', title: 'Small diagonal tube', body: 'The cutout — a fuse holder that swings open (drops) when blown. Opens like a little trapdoor.' },
+        { n: '③', title: 'Dark cylinder, 4 in tall', body: 'Lightning arrester. Absorbs voltage spikes before they reach the transformer.' },
+        { n: '④', title: 'Grey cylinder or box', body: 'The transformer can — steps 13 kV down to 120/240 V. Usually tagged with kVA rating.' },
+        { n: '⑤', title: 'Twisted trio of wires down', 'body': 'Service drop triplex — 2 hot + 1 neutral going to the weatherhead on your house.' },
+        { n: '⑥', title: 'Single bare wire, lower', body: 'MGN neutral — continuous all the way back to the substation, grounded at every pole.' }
+      ];
+      var iy = noteY + 36;
+      items.forEach(function (it) {
+        ctx.fillStyle = t.primary; ctx.font = '600 9.5px system-ui,sans-serif';
+        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy);
+        ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif';
+        // word-wrap to ~270px
+        var words = it.body.split(' '), line = '', lines = [];
+        words.forEach(function (w) {
+          var test = line ? line + ' ' + w : w;
+          if (ctx.measureText(test).width > noteW - 28) { lines.push(line); line = w; } else { line = test; }
+        });
+        if (line) lines.push(line);
+        lines.forEach(function (l, li) { ctx.fillText(l, noteX + 22, iy + 11 + li * 11); });
+        iy += 11 + lines.length * 11 + 6;
       });
 
-      // 5. Secondary Service Triplex (Leaves transformer can heading UP-RIGHT to weatherhead)
-      // Safely above neutral — NEVER cuts through the 40" safety space!
-      ctx.strokeStyle = t.accent;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(xfX + xfW / 2, xfY);
-      ctx.lineTo(px + 120, xfY - 16);
-      ctx.stroke();
+      ctx.fillStyle = t.accent; ctx.font = '500 9px system-ui,sans-serif';
+      ctx.fillText('💡 Click any numbered component for detail', noteX + 12, noteY + noteH - 10);
 
-      // Leader callout for Secondary Drop
-      ctx.fillStyle = t.accent;
-      ctx.font = '500 10.5px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('120/240V Service Drop', px + 125, xfY - 16);
-      ctx.font = '6.5px system-ui, sans-serif';
-      ctx.fillStyle = t.muted;
-      ctx.fillText('(To Customer Weatherhead)', px + 125, xfY - 6);
+    } else if (poleType === 'recloser') {
+      // ══ RECLOSER POLE ══════════════════════════════════════════════════════
+      var rcX = px, rcY = 128, rcW = 46, rcH = 38;
+
+      // Primary jumpers from crossarm to recloser top bushings
+      pins.forEach(function (p) {
+        ctx.strokeStyle = p.color; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(p.x, armY - 15); ctx.lineTo(p.x, rcY - rcH / 2 - 2); ctx.stroke();
+      });
+
+      // ── 1. Recloser body ───────────────────────────────────────────────────
+      // Main housing (weatherproof grey fibreglass or aluminium)
+      ctx.fillStyle = '#d1d5db'; ctx.strokeStyle = '#374151'; ctx.lineWidth = 2;
+      ctx.fillRect(rcX - rcW / 2, rcY - rcH / 2, rcW, rcH);
+      ctx.strokeRect(rcX - rcW / 2, rcY - rcH / 2, rcW, rcH);
+      // Top bushing bar
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(rcX - rcW / 2 - 2, rcY - rcH / 2 - 5, rcW + 4, 6);
+      // 3 top bushings (line side)
+      pins.forEach(function (p, i) {
+        var bx = rcX - rcW / 2 + 7 + i * 16;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(bx, rcY - rcH / 2 - 7, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+      });
+      // Bottom bushing bar
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(rcX - rcW / 2 - 2, rcY + rcH / 2 - 1, rcW + 4, 6);
+      // 3 bottom bushings (load side)
+      pins.forEach(function (p, i) {
+        var bx = rcX - rcW / 2 + 7 + i * 16;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(bx, rcY + rcH / 2 + 7, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+      });
+      // Nameplate
+      ctx.fillStyle = '#1f2937'; ctx.font = '700 7px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('RECLOSER', rcX, rcY - 4);
+      ctx.fillStyle = t.muted; ctx.font = '6px system-ui,sans-serif';
+      ctx.fillText('15.5kV  630A', rcX, rcY + 4);
+      ctx.fillText('AUTO-RECLOSE', rcX, rcY + 12);
+      reg('recloser', rcX, rcY, 28);
+
+      // ── Conductors continue below recloser ────────────────────────────────
+      pins.forEach(function (p, i) {
+        var bx = rcX - rcW / 2 + 7 + i * 16;
+        ctx.strokeStyle = p.color; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(bx, rcY + rcH / 2 + 10); ctx.lineTo(bx, mgnY - 20); ctx.stroke();
+      });
+
+      // ── 2. Control cable (runs down pole to control box) ──────────────────
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.moveTo(rcX + rcW / 2, rcY); ctx.lineTo(px + 12, rcY); ctx.lineTo(px + 12, 230); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = t.muted; ctx.font = '8.5px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('Control cable', px + 16, (rcY + 230) / 2);
+
+      // ── 3. Control / battery box ──────────────────────────────────────────
+      var cbX = px + 12, cbY = 230, cbW = 36, cbH = 26;
+      ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = '#374151'; ctx.lineWidth = 1.5;
+      ctx.fillRect(cbX, cbY, cbW, cbH);
+      ctx.strokeRect(cbX, cbY, cbW, cbH);
+      ctx.fillStyle = '#1e293b'; ctx.font = '500 6.5px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('CTRL', cbX + cbW / 2, cbY + 10);
+      ctx.fillText('BOX', cbX + cbW / 2, cbY + 18);
+      reg('ctrlbox', cbX + cbW / 2, cbY + cbH / 2, 20);
+
+      // ── 4. Lightning arresters (one each side) ────────────────────────────
+      var arrXL = rcX - rcW / 2 - 14, arrXR = rcX + rcW / 2 + 14;
+      [arrXL, arrXR].forEach(function (ax) {
+        ctx.fillStyle = '#1e3a5f';
+        ctx.fillRect(ax - 4, rcY - 20, 8, 20);
+        [-10, -5, 0, 5].forEach(function (dy) {
+          ctx.fillStyle = '#334155'; ctx.fillRect(ax - 6, rcY + dy - 12, 12, 2);
+        });
+        drawGroundSymbol(ctx, ax, rcY + 2, 9);
+      });
+      reg('arrester', arrXL, rcY - 10, 14);
+
+      // ── 5. Internal CT note ───────────────────────────────────────────────
+      ctx.fillStyle = '#e0f2fe'; ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 1;
+      ctx.fillRect(rcX - rcW / 2 + 2, rcY - 2, rcW - 4, 10);
+      ctx.strokeRect(rcX - rcW / 2 + 2, rcY - 2, rcW - 4, 10);
+      ctx.fillStyle = '#0284c7'; ctx.font = '500 6px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('CT inside', rcX, rcY + 6);
+
+      // ── BALLOONS ──────────────────────────────────────────────────────────
+      balloonSeq = 0;
+      balloon(pins[1].x, armY - 15, px - 90, armY - 32, '13 kV Primary Conductors', t.primary);
+      balloon(arrXL, rcY - 10, px - 110, rcY - 30, 'Surge Arresters (both sides)', '#0f172a');
+      balloon(rcX, rcY, px + 90, rcY - 40, 'Recloser Body (3-phase)', '#374151');
+      balloon(rcX, rcY + 2, px + 100, rcY + 30, 'Internal CT (senses fault)', '#0284c7');
+      balloon(cbX + cbW / 2, cbY + cbH / 2, px + 100, cbY + 50, 'Electronic Control Box', '#475569');
+      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'MGN Neutral', t.ground);
+
+      // ── Road-recognition panel ────────────────────────────────────────────
+      var noteX = 530, noteY = 56, noteW = 290, noteH = 272;
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
+      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
+
+      var ritems = [
+        { n: '①', title: 'Three wires on crossarm', body: 'Same 13 kV primary as any distribution pole.' },
+        { n: '②', title: 'Grey rectangular box, mid-pole', body: 'The recloser. About the size of a car battery box, 2–3 ft wide. Sits at ~28 ft on the pole, below the crossarm.' },
+        { n: '③', title: 'No transformer can', body: 'There is NO grey cylinder — recloser poles don\'t step voltage down. Power flows through and continues.' },
+        { n: '④', title: 'Small box lower on pole', body: 'The control/battery box, ~15 ft up. Contains the trip logic and backup battery. Has a small cable running up.' },
+        { n: '⑤', title: 'You won\'t see the CT', body: 'The current transformer is sealed inside the recloser body. It senses fault current to trigger re-closing.' },
+        { n: '⑥', title: 'Usually on main road poles', body: 'Reclosers protect main feeders. They\'re rare on residential spur lines.' }
+      ];
+      var iy = noteY + 36;
+      ritems.forEach(function (it) {
+        ctx.fillStyle = '#374151'; ctx.font = '600 9.5px system-ui,sans-serif';
+        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy);
+        ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif';
+        var words = it.body.split(' '), line = '', lines = [];
+        words.forEach(function (w) {
+          var test = line ? line + ' ' + w : w;
+          if (ctx.measureText(test).width > noteW - 28) { lines.push(line); line = w; } else { line = test; }
+        });
+        if (line) lines.push(line);
+        lines.forEach(function (l, li) { ctx.fillText(l, noteX + 22, iy + 11 + li * 11); });
+        iy += 11 + lines.length * 11 + 6;
+      });
+      ctx.fillStyle = t.accent; ctx.font = '500 9px system-ui,sans-serif';
+      ctx.fillText('💡 Click any numbered component for detail', noteX + 12, noteY + noteH - 10);
+
+    } else {
+      // ══ TANGENT PASS-THROUGH POLE ══════════════════════════════════════════
+      // Conductors continue straight through — no cutout, no can
+      pins.forEach(function (p) {
+        ctx.strokeStyle = p.color; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(p.x - 20, armY - 19); ctx.lineTo(p.x + 20, armY - 19); ctx.stroke();
+      });
+
+      // ── BALLOONS ──────────────────────────────────────────────────────────
+      balloonSeq = 0;
+      balloon(pins[0].x, armY - 19, px - 110, armY - 38, 'Phase A — ACSR Conductor', t.phaseA);
+      balloon(pins[1].x, armY - 19, px - 20, armY - 50, 'Phase B — ACSR Conductor', t.phaseB);
+      balloon(pins[2].x, armY - 19, px + 110, armY - 38, 'Phase C — ACSR Conductor', t.phaseC);
+      balloon(px, armY + 2, px - 10, armY + 50, '8 ft Crossarm', '#92400e');
+      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'MGN Neutral', t.ground);
+      balloon(px - 8, commsY, px - 90, commsY + 36, 'Telecom Strand', '#334155');
+      reg('crossarm', px, armY, 14);
+      reg('insulator', pins[0].x, armY - 19, 10);
+
+      var noteX = 530, noteY = 56, noteW = 290, noteH = 220;
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
+      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
+      var titems = [
+        { n: '①', title: 'Three top wires', body: '13 kV primary — continuous, no fuse, no can.' },
+        { n: '②', title: 'No grey cylinder', body: 'No transformer on this pole. Power just passes through.' },
+        { n: '③', title: 'One bare wire, lower down', body: 'MGN neutral, common to the whole feeder.' },
+        { n: '④', title: 'Cable at 20 ft', body: 'Telecom strand — cable TV, fiber, or telephone.' }
+      ];
+      var iy2 = noteY + 36;
+      titems.forEach(function (it) {
+        ctx.fillStyle = t.primary; ctx.font = '600 9.5px system-ui,sans-serif';
+        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy2);
+        ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif';
+        var words = it.body.split(' '), line = '', lines2 = [];
+        words.forEach(function (w) {
+          var test = line ? line + ' ' + w : w;
+          if (ctx.measureText(test).width > noteW - 28) { lines2.push(line); line = w; } else { line = test; }
+        });
+        if (line) lines2.push(line);
+        lines2.forEach(function (l, li) { ctx.fillText(l, noteX + 22, iy2 + 11 + li * 11); });
+        iy2 += 11 + lines2.length * 11 + 6;
+      });
     }
 
-    // 6. System Neutral (MGN) Spool (At 24 ft / mgnY = 230)
-    // Conductor stays on the pole — NEVER extends left into text!
+    // ── Shared lower hardware (all pole types) ───────────────────────────────
+    // MGN neutral spool
     ctx.fillStyle = '#94a3b8';
-    ctx.beginPath();
-    ctx.arc(px - 10, mgnY, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(px - 25, mgnY);
-    ctx.lineTo(px + 25, mgnY);
-    ctx.stroke();
-
-    ctx.fillStyle = '#475569';
-    ctx.font = '500 10.5px system-ui, sans-serif';
-    ctx.textAlign = 'left';
+    ctx.beginPath(); ctx.arc(px - 10, mgnY, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(px - 25, mgnY); ctx.lineTo(px + 25, mgnY); ctx.stroke();
+    ctx.fillStyle = '#475569'; ctx.font = '500 10px system-ui,sans-serif'; ctx.textAlign = 'left';
     ctx.fillText('System Neutral (MGN)', px + 30, mgnY + 3);
 
-    // 7. Safety Space Shaded Zone (NESC Rule 238: 40 inches / mgnY to commsY)
-    ctx.fillStyle = 'rgba(217, 119, 6, 0.10)';
+    // Safety zone
+    ctx.fillStyle = 'rgba(217,119,6,0.09)';
     ctx.fillRect(px - 16, mgnY + 5, 32, commsY - mgnY - 10);
-    ctx.strokeStyle = '#d97706';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.1; ctx.setLineDash([2, 2]);
     ctx.strokeRect(px - 16, mgnY + 5, 32, commsY - mgnY - 10);
     ctx.setLineDash([]);
+    ctx.fillStyle = '#b45309'; ctx.font = '7px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('40" Safety Space (NESC 238)', px + 22, (mgnY + commsY) / 2);
 
-    ctx.fillStyle = '#b45309';
-    ctx.font = '500 7px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('40" Safety Space (Empty Zone)', px + 22, (mgnY + commsY) / 2);
-
-    // 8. Telecommunications Attachment (At 20 ft / commsY = 295)
-    // Conductor stays on the pole — NEVER extends left into text!
+    // Telecom strand
     ctx.fillStyle = '#334155';
-    ctx.beginPath();
-    ctx.arc(px - 8, commsY, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(px - 8, commsY, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(px - 25, commsY); ctx.lineTo(px + 25, commsY); ctx.stroke();
+    ctx.fillStyle = '#1e293b'; ctx.font = '500 10px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Telecom Strand (Fiber / Coax)', px + 30, commsY + 3);
 
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(px - 25, commsY);
-    ctx.lineTo(px + 25, commsY);
-    ctx.stroke();
+    // Ground wire
+    ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(px + 7, armY); ctx.lineTo(px + 7, groundY + 14); ctx.stroke();
+    drawGroundSymbol(ctx, px + 7, groundY + 14, 12);
 
-    ctx.fillStyle = '#1e293b';
-    ctx.font = '500 10.5px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('Telecom Strand (Fiber/Coax)', px + 30, commsY + 3);
-
-    // Pole Ground Wire (Green wire running down right side of pole to earth rod)
-    ctx.strokeStyle = '#16a34a';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(px + 6, armY);
-    ctx.lineTo(px + 6, groundY + 12);
-    ctx.stroke();
-    drawGroundSymbol(ctx, px + 6, groundY + 12, 12);
-
-    // Component Callouts on the hardware (Cutout & Can)
-    if (hasXfmr) {
-      ctx.fillStyle = t.primary;
-      ctx.font = '500 10.5px system-ui, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText('100A Expulsion Cutout →', brkX - 10, cutY_pos);
-      ctx.fillText('50 kVA Can (28ft) →', brkX - 10, xfY);
-    }
-
-    // ==========================================
-    // 3. SPECIFICATION CARD (RIGHT SIDE)
-    // ==========================================
-    var cardX = 520, cardY = 54, cardW = 310, cardH = 312;
-    ctx.fillStyle = '#f8fafc';
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1.2;
-    ctx.fillRect(cardX, cardY, cardW, cardH);
-    ctx.strokeRect(cardX, cardY, cardW, cardH);
-
-    ctx.fillStyle = t.primary;
-    ctx.font = '500 10px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('POLE HARDWARE & SPECIFICATIONS', cardX + 14, cardY + 20);
-
-    var specsList = [
-      { label: 'Pole Class', val: 'Class 4 Pine (40ft)' },
-      { label: 'Primary Framing', val: 'Fir 8ft Crossarm (' + primKV + ' kV)' },
-      { label: 'Framing Style', val: hasXfmr ? 'Transformer Distribution Pole' : 'Tangent Pass-Through Pole' },
-      { label: 'Insulators', val: primKV > 20 ? 'ANSI 55-5 (125kV BIL)' : 'ANSI 55-4 (95kV BIL)' },
-      { label: 'Protection', val: hasXfmr ? '100A Cutout + MOV 8.4kV' : 'None (Continuous Feeder)' },
-      { label: 'Transformer Can', val: hasXfmr ? '50 kVA ' + primKV + 'kV to 120/240V' : 'None (Tangent Pole)' },
-      { label: 'Customer Drop', val: hasXfmr ? '#2 AWG Al Triplex' : 'None (No Service Lateral)' },
-      { label: 'Neutral Wire', val: 'Multi-Grounded Neutral (MGN)' },
-      { label: 'Safety Space', val: '40 in (NESC Rule 238)' }
-    ];
-
-    var sy = cardY + 42;
-    specsList.forEach(function (sp) {
-      ctx.fillStyle = t.muted;
-      ctx.font = '9.5px system-ui, sans-serif';
-      ctx.fillText(sp.label + ':', cardX + 14, sy);
-      ctx.fillStyle = t.text;
-      ctx.font = '500 10px system-ui, sans-serif';
-      ctx.fillText(sp.val, cardX + 120, sy);
-      sy += 22;
-    });
-
-    ctx.fillStyle = t.accent;
-    ctx.font = '500 10px system-ui, sans-serif';
-    ctx.fillText('BID4GRID APPARATUS SOURCING:', cardX + 14, cardY + 270);
-    ctx.fillStyle = t.text;
-    ctx.font = '9.5px system-ui, sans-serif';
-    ctx.fillText(hasXfmr ? 'Utility-Grade 50kVA Can (IEEE C57.12.20)' : 'Class 4 Wood Pole Sourcing (ANSI O5.1)', cardX + 14, cardY + 286);
-    ctx.fillText(hasXfmr ? 'IEEE C37.42 100A Cutout + MOV Arrester' : 'IEEE C37 Crossarm Pin Insulator Assembly', cardX + 14, cardY + 299);
-
-    var teleText = 'OVERHEAD HARDWARE: ' + primKV + ' kV 3φ Crossarm → ' + (hasXfmr ? '100A Cutout → 50 kVA Can → 120/240V Triplex Service' : 'Tangent Inline Pole (Continuous Feeder, No Service Step-Down)') + ' | NESC Compliant';
+    // Telemetry bar
+    var teleText = poleType === 'recloser'
+      ? primKV + ' kV 3φ → Automatic Recloser (630A, internal CT) → continues on feeder | NESC compliant'
+      : (poleType === 'transformer'
+        ? primKV + ' kV → 100A Cutout → 50 kVA Can → 120/240 V service drop | NESC compliant'
+        : primKV + ' kV 3φ tangent pole — no step-down, continuous feeder | NESC 235/238 compliant');
     drawTelemetryBar(ctx, w, h, teleText);
+
+    return hitZones;
   }
 
   // =========================================================================
@@ -1722,7 +1846,7 @@
     // 3 Cutouts & Potheads
     var phases = [
       { x: rx - 70, col: t.phaseA, name: 'A' },
-      { x: rx,      col: t.phaseB, name: 'B' },
+      { x: rx, col: t.phaseB, name: 'B' },
       { x: rx + 70, col: t.phaseC, name: 'C' }
     ];
 
@@ -1915,7 +2039,7 @@
         }
         ctx.stroke();
 
-        [ [busX[branch[0]], y], [busX[branch[1]], isWye ? y : y + 22] ].forEach(function (point) {
+        [[busX[branch[0]], y], [busX[branch[1]], isWye ? y : y + 22]].forEach(function (point) {
           ctx.fillStyle = t.primary;
           ctx.beginPath();
           ctx.arc(point[0], point[1], 3, 0, Math.PI * 2);

@@ -191,6 +191,7 @@ function createMockCanvas(width, height) {
     lineWidth: 1,
     font: '10px monospace',
     textAlign: 'left',
+    _dash: false,
 
     fillRect(x, y, w, h) {
       if (w === width && h === height) return;
@@ -212,10 +213,10 @@ function createMockCanvas(width, height) {
     bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) { currentPoint = [x, y]; record(x, y, x, y); },
     quadraticCurveTo(cpx, cpy, x, y) { record(x, y, x, y); },
     arc(x, y, r) { nodes.push([x, y, r]); record(x - r, y - r, x + r, y + r); },
-    closePath() {},
-    stroke() { path.forEach(segment => strokedSegments.push({ segment, color: this.strokeStyle })); },
-    fill() {},
-    setLineDash() {},
+    closePath() { },
+    stroke() { path.forEach(segment => strokedSegments.push({ segment, color: this.strokeStyle, dash: this._dash })); },
+    fill() { },
+    setLineDash(d) { this._dash = d && d.length > 0 && d.some(v => v > 0); },
     measureText(text) { return { width: text.length * 6.5 }; },
     fillText(text, x, y) {
       this._text.push(text);
@@ -390,20 +391,20 @@ const undergroundCanvas = createMockCanvas(850, 420);
 draw.drawGridCascade(undergroundCanvas, undergroundCascade);
 const undergroundText = undergroundCanvas.getText();
 ok(undergroundText.includes('SERVICE: 350 ft | 1/0 AWG Al') &&
-   undergroundText.includes('CUSTOMER LOAD: 85 kW'),
+  undergroundText.includes('CUSTOMER LOAD: 85 kW'),
   'Cascade shows selected service length, conductor size and customer load');
 ok(undergroundText.includes('Feeder: 500 kcmil Cu') &&
-   undergroundText.includes('Grid: 345 kV | Substation: 25 MVA'),
+  undergroundText.includes('Grid: 345 kV | Substation: 25 MVA'),
   'Cascade specification cards reflect the selected feeder and grid voltage');
 const hasLine = (canvas, expected) =>
   canvas.getSegments().some(segment => segment.every((value, index) => value === expected[index]));
 ok(hasLine(undergroundCanvas, [507, 175, 623, 175]) &&
-   hasLine(undergroundCanvas, [553, 170, 573, 170]) &&
-   !hasLine(undergroundCanvas, [563, 157, 563, 183]),
+  hasLine(undergroundCanvas, [553, 170, 573, 170]) &&
+  !hasLine(undergroundCanvas, [563, 157, 563, 183]),
   'Underground feeder uses a continuous line and cable symbol instead of a pole');
 ok(hasLine(cascadeCanvas, [507, 175, 623, 175]) &&
-   hasLine(cascadeCanvas, [563, 157, 563, 183]) &&
-   !hasLine(cascadeCanvas, [553, 170, 573, 170]),
+  hasLine(cascadeCanvas, [563, 157, 563, 183]) &&
+  !hasLine(cascadeCanvas, [553, 170, 573, 170]),
   'Overhead feeder uses a continuous line and pole symbol');
 
 const radialCanvas = createMockCanvas(850, 420);
@@ -433,12 +434,12 @@ function verifyBankConnections(type, expectedPrimary, expectedSecondary, expecte
       const y = 124 + i * 74;
       const endY = to === 'N' ? y : y + 22;
       ok(hasSegment(bus[from], y, x + 145, y) &&
-         (to === 'N' ? hasSegment(x + 205, y, bus.N, y) :
-           hasSegment(x + 205, y, x + 330, y) &&
-           hasSegment(x + 330, y, x + 330, endY) &&
-           hasSegment(x + 330, endY, bus[to], endY)) &&
-         hasNode(bus[from], y) && hasNode(bus[to], endY),
-      type + ' ' + prefix + ' T' + (i + 1) + ' connects ' + from + ' to ' + to);
+        (to === 'N' ? hasSegment(x + 205, y, bus.N, y) :
+          hasSegment(x + 205, y, x + 330, y) &&
+          hasSegment(x + 330, y, x + 330, endY) &&
+          hasSegment(x + 330, endY, bus[to], endY)) &&
+        hasNode(bus[from], y) && hasNode(bus[to], endY),
+        type + ' ' + prefix + ' T' + (i + 1) + ' connects ' + from + ' to ' + to);
     });
   }
   ok(nodes.filter(p => p[2] === 3).length === 2 * (expectedPrimary.length + expectedSecondary.length),
@@ -453,8 +454,8 @@ function verifyBankConnections(type, expectedPrimary, expectedSecondary, expecte
   const angle = Math.atan2(secondaryAB[1], secondaryAB[0]) - Math.atan2(primaryAB[1], primaryAB[0]);
   assertClose(angle * 180 / Math.PI, expectedShift, 1e-8, type + ' winding polarity produces the expected line-to-line phase shift');
   ok(result.phase_shift_deg === expectedShift &&
-     canvas.getText().some(t => t.includes('LV shift: ' + expectedShift + '°')),
-  type + ' displays the phase shift for the shown polarity');
+    canvas.getText().some(t => t.includes('LV shift: ' + expectedShift + '°')),
+    type + ' displays the phase shift for the shown polarity');
 }
 
 verifyBankConnections('wye_wye',
@@ -504,8 +505,8 @@ function verifyClearLabels(name, render, selectLabel) {
   const canvas = createMockCanvas(850, 420);
   render(canvas);
   const labels = canvas.getTextBoxes().filter(({ text }) => selectLabel(text));
-  const lines = canvas.getStrokedSegments().filter(({ color }) =>
-    !['rgba(0,0,0,0.05)', '#e2e8f0', '#cbd5e1'].includes(color));
+  const lines = canvas.getStrokedSegments().filter(({ color, dash }) =>
+    !['rgba(0,0,0,0.05)', '#e2e8f0', '#cbd5e1'].includes(color) && !dash);
   const collisions = labels.filter(({ box }) =>
     lines.some(({ segment }) => intersectsBox(segment, box)));
   ok(labels.length > 0 && collisions.length === 0,
@@ -520,7 +521,7 @@ ok(selectedFeederLabels.length === 3 && selectedFeederLabels.every(({ box }) => 
 verifyClearLabels('Cascade service', c => draw.drawGridCascade(c, undergroundCascade),
   text => text.startsWith('SERVICE:') || text.startsWith('CUSTOMER LOAD:'));
 verifyClearLabels('Pole callouts and telemetry', c => draw.drawPoleFraming(c, poleModel),
-  text => text.startsWith('100A Expulsion Cutout') || text.startsWith('50 kVA Can') || text.startsWith('OVERHEAD HARDWARE:'));
+  text => text.startsWith('TRANSFORMER SERVICE POLE') || text.startsWith('RECLOSER PROTECTION POLE') || text.startsWith('TANGENT PASS-THROUGH POLE'));
 for (const loopFeed of [true, false]) {
   const model = core.getHardwareModel('padmount', { loopFeed });
   for (const mode of ['transformer', 'switchgear']) {

@@ -43,6 +43,7 @@
     // Hardware state (synchronized with master model)
     poleHasXfmr: true,
     polekV: 13.2,
+    poleType: 'transformer',  // 'transformer' | 'recloser' | 'tangent'
     padMode: 'transformer', // 'transformer' or 'switchgear'
     padLoopFeed: true,
     padkVA: 500,
@@ -271,8 +272,10 @@
     if (state.activeTab === 'cascade') {
       draw.drawGridCascade(canvas, c, state.activeNode);
     } else if (state.activeTab === 'pole') {
-      var poleModel = core.getHardwareModel('pole', { hasTransformer: state.poleHasXfmr, primary_kV: state.polekV });
-      draw.drawPoleFraming(canvas, poleModel, null);
+      var poleModel = core.getHardwareModel('pole', { hasTransformer: state.poleHasXfmr, primary_kV: state.polekV, poleType: state.poleType });
+      var poleHits = draw.drawPoleFraming(canvas, poleModel, null);
+      // Store hit zones on canvas element for click handler
+      canvas._poleHitZones = poleHits || [];
     } else if (state.activeTab === 'padmount') {
       var padModel = core.getHardwareModel('padmount', { loopFeed: state.padLoopFeed, kVA: state.padkVA });
       draw.drawPadmountEnclosure(canvas, padModel, state.padMode);
@@ -293,7 +296,7 @@
     } else if (state.activeTab === 'spec') {
       if (state.specViewMode === 'cad') {
         if (state.activeApparatus === 'pole_xfmr') {
-          var poleModel = core.getHardwareModel('pole', { hasTransformer: true, primary_kV: state.polekV });
+          var poleModel = core.getHardwareModel('pole', { hasTransformer: true, primary_kV: state.polekV, poleType: 'transformer' });
           draw.drawPoleFraming(canvas, poleModel, null);
         } else if (state.activeApparatus === 'dist_xfmr') {
           var padModel = core.getHardwareModel('padmount', { loopFeed: true, kVA: state.padkVA });
@@ -565,31 +568,148 @@
     var cPole = document.getElementById('ctrl-pole');
     if (cPole) {
       var h = '<div class="card-header"><h2 class="card-title">🪵 Pole Framing &amp; Hardware</h2><span class="badge blue">NESC 235/238</span></div>';
-      h += '<div class="dist-form-section-title">Pole Configuration</div>';
-      h += '<div class="btn-group" id="grp-poleHasXfmr">';
-      h += '  <button type="button" class="' + (state.poleHasXfmr ? 'active' : '') + '" data-field="poleHasXfmr" data-val="true">Transformer Pole</button>';
-      h += '  <button type="button" class="' + (!state.poleHasXfmr ? 'active' : '') + '" data-field="poleHasXfmr" data-val="false">Tangent Pole</button>';
+      h += '<div class="dist-form-section-title">Pole Type</div>';
+      h += '<div class="btn-group" id="grp-poleType">';
+      h += '  <button type="button" class="' + (state.poleType === 'transformer' ? 'active' : '') + '" data-field="poleType" data-val="transformer">🏠 Transformer</button>';
+      h += '  <button type="button" class="' + (state.poleType === 'recloser' ? 'active' : '') + '" data-field="poleType" data-val="recloser">🛡 Recloser</button>';
+      h += '  <button type="button" class="' + (state.poleType === 'tangent' ? 'active' : '') + '" data-field="poleType" data-val="tangent">↔ Tangent</button>';
       h += '</div>';
 
       h += '<div class="dist-input-group">';
-      h += '  <label>Primary Voltage <span class="unit">kV (Inherited from Master Model)</span></label>';
+      h += '  <label>Primary Voltage <span class="unit">kV</span></label>';
       h += '  <select id="ctrl-polekV" data-field="polekV">';
-      h += '    <option value="13.2" ' + (state.polekV === 13.2 ? 'selected' : '') + '>13.2 kV GrdY</option>';
+      h += '    <option value="13.2"  ' + (state.polekV === 13.2 ? 'selected' : '') + '>13.2 kV GrdY</option>';
       h += '    <option value="12.47" ' + (state.polekV === 12.47 ? 'selected' : '') + '>12.47 kV GrdY</option>';
       h += '    <option value="24.94" ' + (state.polekV === 24.94 ? 'selected' : '') + '>24.94 kV GrdY</option>';
-      h += '    <option value="34.5" ' + (state.polekV === 34.5 ? 'selected' : '') + '>34.5 kV GrdY</option>';
+      h += '    <option value="34.5"  ' + (state.polekV === 34.5 ? 'selected' : '') + '>34.5 kV GrdY</option>';
       h += '  </select>';
       h += '</div>';
 
-      h += '<div style="background:#faf8f5;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;line-height:1.5;margin-top:10px">';
-      h += '  <strong>Field Recognition:</strong><br>';
-      h += '  • <strong>Top Conductors:</strong> <span id="pole-field-voltage">' + state.polekV + '</span> kV 3φ ACSR on 8ft crossarm.<br>';
-      h += '  • <strong>Protective Cutout:</strong> 100 A expulsion cutout + MOV arrester.<br>';
-      h += '  • <strong>Transformer Can:</strong> 50 kVA step-down unit.<br>';
-      h += '  • <strong>Neutral Space:</strong> System MGN &amp; triplex service drop.<br>';
-      h += '  • <strong>Safety Space:</strong> 40 inches vertical clearance to telecom.';
+      h += '<div style="background:#faf8f5;border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;line-height:1.6;margin-top:10px">';
+      h += '  <strong>Click any ① balloon on the diagram</strong> to see what that component does and what it looks like from the road.<br><br>';
+      h += '  <strong>Transformer pole</strong> — end of your street, has the grey cylinder can.<br>';
+      h += '  <strong>Recloser pole</strong> — mid-feeder on main roads, rectangular grey box with bushings, has a control box lower down.<br>';
+      h += '  <strong>Tangent pole</strong> — straight rural run, three wires through, no hardware.';
       h += '</div>';
       cPole.innerHTML = h;
+
+      // ── Canvas click handler: hit-test against registered zones ────────────
+      var poleCanvas = document.getElementById('canvas-pole');
+      if (poleCanvas && !poleCanvas._clickBound) {
+        poleCanvas._clickBound = true;
+        poleCanvas.style.cursor = 'crosshair';
+        poleCanvas.addEventListener('click', function (e) {
+          var rect = poleCanvas.getBoundingClientRect();
+          var scaleX = poleCanvas.width / rect.width;
+          var scaleY = poleCanvas.height / rect.height;
+          var mx = (e.clientX - rect.left) * scaleX;
+          var my = (e.clientY - rect.top) * scaleY;
+          var zones = poleCanvas._poleHitZones || [];
+          var hit = null;
+          zones.forEach(function (z) {
+            var d = Math.sqrt((mx - z.x) * (mx - z.x) + (my - z.y) * (my - z.y));
+            if (d <= z.r) hit = z;
+          });
+          if (!hit) return;
+
+          var CARDS = {
+            insulator: {
+              title: 'Pin Insulator',
+              icon: '🔵',
+              std: 'ANSI C29.5 / ANSI 55-4',
+              body: 'Glazed porcelain or glass disc bolted to the crossarm pin. Its job is to hold the energized conductor away from the grounded pole and crossarm. At 13.2 kV, each insulator is rated to 95 kV Basic Impulse Level (BIL) — that\'s the peak voltage it must survive during a lightning strike.',
+              road: 'You won\'t notice them individually. They look like a small grey mushroom cap between the wire and the crossarm.'
+            },
+            crossarm: {
+              title: '8-foot Fir Crossarm',
+              icon: '🪵',
+              std: 'ANSI O5.2 / RUS Bulletin 1724E',
+              body: 'Pressure-treated Douglas fir, 3.5 × 4.5 inches cross-section, 8 feet wide. Spaces the three phase conductors about 30 inches apart — the minimum safe separation at 13 kV. Diagonal wooden braces resist wind and conductor tension.',
+              road: 'The horizontal wooden arm near the top of the pole. Brown, about as wide as a door frame.'
+            },
+            arrester: {
+              title: 'Lightning Surge Arrester (MOV)',
+              icon: '⚡',
+              std: 'IEEE C62.11',
+              body: 'A Metal Oxide Varistor (MOV) block in a weatherproof housing. Under normal voltage it is essentially an open circuit. When lightning or a switching surge drives the line above ~8.4 kV (for a 13.2 kV system), it conducts the surge to ground in microseconds, then stops conducting. Without it, the surge would arc through the transformer and destroy it.',
+              road: 'A dark blue or grey cylinder, 4–6 inches tall, mounted right next to the cutout. Usually has ribbed fins along the body for heat dissipation.'
+            },
+            cutout: {
+              title: '100 A Expulsion Fuse Cutout',
+              icon: '🔧',
+              std: 'IEEE C37.42',
+              body: 'A fuse holder that pivots open (drops down) when the fuse blows — giving a visible open-circuit that linemen can see from the ground. The fuse tube is a replaceable element: when a transformer fails or is overloaded, the fuse blows, the tube swings down at 45°, and the section of secondary is de-energized without affecting the rest of the feeder.',
+              road: 'A small diagonal tube, about 10 inches long, hanging at an angle off a bracket. When blown, the tube hangs straight down instead of at an angle — that\'s how a lineman spots it from a truck.'
+            },
+            transformer: {
+              title: '50 kVA Single-Phase Pole-Mount Transformer',
+              icon: '⚙️',
+              std: 'IEEE C57.12.20',
+              body: 'Steps 13.2 kV (or whatever the primary voltage is) down to 120/240 V for residential service. The oil-filled tank houses primary and secondary windings on a common iron core. 50 kVA serves roughly 3–5 average homes. Larger cans (100, 167 kVA) serve more customers or small commercial loads.',
+              road: 'The grey cylinder or rectangular box strapped to the pole, usually at ~28 ft. Sometimes has a small warning diamond on the side. The nameplate (read with binoculars) shows kVA rating and voltage.'
+            },
+            servicedrop: {
+              title: '120/240 V Service Drop (Triplex)',
+              icon: '🏠',
+              std: 'NESC Rule 230',
+              body: 'Three conductors twisted together: two insulated 120 V hot legs and one bare neutral/messenger. The bare neutral also carries the mechanical load — the other two wrap around it. #2 AWG aluminum is typical for a 100 A residential service. Runs from the transformer secondary bushings to the customer\'s weatherhead, then into the meter.',
+              road: 'The twisted trio of wires dropping from the pole down to the top of the house. Much thinner than the primary wires. The bare wire in the middle is the neutral.'
+            },
+            recloser: {
+              title: 'Automatic Vacuum Recloser',
+              icon: '🛡',
+              std: 'IEEE C37.60',
+              body: 'A three-phase circuit breaker that opens automatically on a fault, waits a fraction of a second, then tries to re-close. It repeats this 3–4 times. About 80% of distribution faults (tree branch, lightning flashover) are temporary — the branch burns away and the recloser locks in. If the fault is permanent (broken wire on the ground), it locks out after the last attempt. The current transformer (CT) is sealed inside the housing — it measures fault current to trigger the trip.',
+              road: 'A rectangular grey box, about 2–3 ft wide and 18 inches tall, mounted below the crossarm at roughly 28 ft. Has two rows of bushings (top = line side, bottom = load side). There is NO transformer can on this pole — the recloser does not change voltage.'
+            },
+            ctrlbox: {
+              title: 'Electronic Control / Battery Box',
+              icon: '📦',
+              std: 'IEEE C37.60',
+              body: 'Contains the trip logic board, timing settings, and a sealed lead-acid backup battery. The control cable (visible running up the pole) connects to the recloser body. Settings are programmed by the utility: trip time, number of reclose attempts, lockout sequence. Modern reclosers have SCADA communication built into the control box, so the utility sees the trip in real time.',
+              road: 'A small grey or beige metal box at ~15 ft on the pole, about the size of a large toolbox. Usually has a padlock. A thin cable runs from it up the pole to the recloser body.'
+            }
+          };
+
+          var card = CARDS[hit.id];
+          if (!card) return;
+
+          // Remove any existing popup
+          var old = document.getElementById('pole-component-popup');
+          if (old) old.remove();
+
+          var popup = document.createElement('div');
+          popup.id = 'pole-component-popup';
+          popup.style.cssText = 'position:absolute;z-index:200;background:#fff;border:2px solid #1f3a5f;border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.18);padding:18px 20px 14px;max-width:340px;font-family:system-ui,sans-serif;font-size:13px;line-height:1.5';
+
+          // Position near the click but keep inside the wrapper
+          var wrapper = poleCanvas.parentElement;
+          var wRect = wrapper.getBoundingClientRect();
+          var left = e.clientX - wRect.left + 12;
+          var top = e.clientY - wRect.top - 20;
+          if (left + 360 > wRect.width) left = e.clientX - wRect.left - 360;
+          if (top + 260 > wRect.height) top = e.clientY - wRect.top - 260;
+          popup.style.left = Math.max(4, left) + 'px';
+          popup.style.top = Math.max(4, top) + 'px';
+
+          popup.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">' +
+            '<span style="font-size:16px;font-weight:700;color:#1f3a5f">' + card.icon + '  ' + card.title + '</span>' +
+            '<button onclick="this.parentElement.parentElement.remove()" style="background:none;border:none;cursor:pointer;font-size:16px;color:#64748b;padding:0 0 0 12px">✕</button>' +
+            '</div>' +
+            '<div style="font-size:10px;color:#e07a3f;font-weight:600;margin-bottom:8px">' + card.std + '</div>' +
+            '<p style="margin:0 0 10px;color:#1e293b">' + card.body + '</p>' +
+            '<div style="background:#f0f9ff;border-left:3px solid #0284c7;padding:8px 10px;border-radius:0 6px 6px 0">' +
+            '<span style="font-size:10px;font-weight:700;color:#0284c7">🚗 FROM THE ROAD&nbsp;&nbsp;</span>' +
+            '<span style="color:#1e293b;font-size:12px">' + card.road + '</span>' +
+            '</div>';
+
+          if (wrapper.style.position !== 'relative' && wrapper.style.position !== 'absolute') {
+            wrapper.style.position = 'relative';
+          }
+          wrapper.appendChild(popup);
+        });
+      }
     }
 
     // 3. Padmount Controls
@@ -1029,6 +1149,17 @@
         if (val === 'true') state[field] = true;
         else if (val === 'false') state[field] = false;
         else state[field] = val;
+
+        // Keep poleType and poleHasXfmr in sync
+        if (field === 'poleType') {
+          state.poleHasXfmr = (val === 'transformer');
+          // Remove any open popup when switching pole type
+          var oldPopup = document.getElementById('pole-component-popup');
+          if (oldPopup) oldPopup.remove();
+        }
+        if (field === 'poleHasXfmr') {
+          state.poleType = state.poleHasXfmr ? 'transformer' : 'tangent';
+        }
 
         // Synchronize all matching button groups across all panels (Cascade & V-Profile)
         document.querySelectorAll('.btn-group button[data-field="' + field + '"]').forEach(function (b) {

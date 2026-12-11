@@ -238,7 +238,7 @@
               </div>
 
               <button class="btn-primary" id="btn-calc-basics">Calculate &amp; Update CAD</button>
-              <div class="pwr-results" id="res-basics">Computing...</div>
+              <div id="res-basics" hidden>Computing...</div>
             </div>
 
             <!-- Right CAD Canvas -->
@@ -308,7 +308,7 @@
               </div>
 
               <button class="btn-primary" id="btn-calc-gen">Compute Stability &amp; Angle</button>
-              <div class="pwr-results" id="res-gen">Computing...</div>
+              <div id="res-gen" hidden>Computing...</div>
             </div>
 
             <div class="card">
@@ -360,7 +360,7 @@
               </div>
 
               <button class="btn-primary" id="btn-calc-xfmr">Extract Model &amp; Performance</button>
-              <div class="pwr-results" id="res-xfmr">Computing...</div>
+              <div id="res-xfmr" hidden>Computing...</div>
             </div>
 
             <div class="card">
@@ -435,7 +435,7 @@
               </div>
 
               <button class="btn-primary" id="btn-calc-line">Solve Line &amp; Voltage Profile</button>
-              <div class="pwr-results" id="res-line">Computing...</div>
+              <div id="res-line" hidden>Computing...</div>
             </div>
 
             <div class="card">
@@ -484,7 +484,7 @@
               </div>
 
               <button class="btn-primary" id="btn-calc-flow">Calculate Power Flow</button>
-              <div class="pwr-results" id="res-flow">Computing...</div>
+              <div id="res-flow" hidden>Computing...</div>
             </div>
 
             <div class="card">
@@ -532,7 +532,7 @@
               </div>
 
               <button class="btn-primary" id="btn-calc-faults">Solve Sequence Networks</button>
-              <div class="pwr-results" id="res-faults">Computing...</div>
+              <div id="res-faults" hidden>Computing...</div>
             </div>
 
             <div class="card">
@@ -562,6 +562,21 @@
           </div>
         </div>
       </main>
+
+      <dialog class="pwr-results-overlay" id="results-overlay" aria-labelledby="results-title">
+        <div class="pwr-results-header">
+          <div>
+            <h2 id="results-title">Calculation Results</h2>
+            <p>Calculate again to reopen the results.</p>
+          </div>
+          <button type="button" class="pwr-btn-action" id="btn-close-results">Close</button>
+        </div>
+        <div class="pwr-notice">
+          <span class="icon" aria-hidden="true">⚠️</span>
+          <span id="results-overlay-notice"></span>
+        </div>
+        <div class="pwr-results-list" id="results-overlay-content"></div>
+      </dialog>
 
       <dialog class="pwr-video-overlay" id="walkthrough-overlay" aria-labelledby="walkthrough-title">
         <div class="pwr-video-header">
@@ -602,7 +617,6 @@
     });
     document.getElementById('pwr-metric-tiles').style.display = tabId === 'theory' ? 'none' : '';
     document.getElementById('pwr-topic-card').style.display = tabId === 'theory' ? 'none' : '';
-    document.getElementById('pwr-notice-box').style.display = tabId === 'theory' ? 'none' : '';
     updateTopicGuide(tabId);
     updateTilesForTab(tabId);
   }
@@ -736,12 +750,50 @@
     if (btnFlowYbus) btnFlowYbus.addEventListener('click', function () { setFlowView('ybus'); });
 
     // Calculate action buttons
-    document.getElementById('btn-calc-basics').addEventListener('click', recalcBasics);
-    document.getElementById('btn-calc-gen').addEventListener('click', recalcGen);
-    document.getElementById('btn-calc-xfmr').addEventListener('click', recalcXfmr);
-    document.getElementById('btn-calc-line').addEventListener('click', recalcLines);
-    document.getElementById('btn-calc-flow').addEventListener('click', recalcFlow);
-    document.getElementById('btn-calc-faults').addEventListener('click', recalcFaults);
+    var resultsDialog = document.getElementById('results-overlay');
+    var resultsContent = document.getElementById('results-overlay-content');
+    var calculateActions = [
+      ['basics', 'basics', '3-Phase Power', recalcBasics],
+      ['gen', 'gen', 'Generator', recalcGen],
+      ['xfmr', 'xfmr', 'Transformer', recalcXfmr],
+      ['line', 'line', 'Transmission Line', recalcLines],
+      ['flow', 'flow', 'Power Flow', recalcFlow],
+      ['faults', 'faults', 'Fault Analysis', recalcFaults]
+    ];
+    calculateActions.forEach(function (action) {
+      document.getElementById('btn-calc-' + action[0]).addEventListener('click', function () {
+        action[3]();
+        document.getElementById('results-title').textContent = action[2] + ' Results';
+        var notice = document.getElementById('pwr-notice-text').textContent.trim();
+        document.getElementById('results-overlay-notice').textContent = notice;
+        resultsContent.replaceChildren();
+        document.getElementById('res-' + action[1]).textContent.split('\n').forEach(function (line) {
+          if (!line.trim() || line.trim() === notice) return;
+          var row = document.createElement('div');
+          var colon = line.indexOf(':');
+          if (colon >= 0) {
+            row.className = 'pwr-results-row';
+            var label = document.createElement('span');
+            var value = document.createElement('span');
+            label.className = 'pwr-results-label';
+            label.textContent = line.slice(0, colon + 1).trim();
+            value.textContent = line.slice(colon + 1).trim();
+            row.append(label, value);
+          } else {
+            row.className = 'pwr-results-note';
+            row.textContent = line.trim();
+          }
+          resultsContent.appendChild(row);
+        });
+        resultsDialog.showModal();
+      });
+    });
+    document.getElementById('btn-close-results').addEventListener('click', function () {
+      resultsDialog.close();
+    });
+    resultsDialog.addEventListener('click', function (event) {
+      if (event.target === resultsDialog) resultsDialog.close();
+    });
 
     // Export PNG helpers
     function exportCanvas(canvasId, name) {
@@ -838,6 +890,13 @@
       t6.innerHTML = '<b>' + (fault ? 'j' + fault.z0 + ' pu' : '—') + '</b><span>Zero Sequence Z0</span>';
       notice.textContent = fault ? 'Sequence values shown in the diagram are magnitudes. Equivalent fault MVA is √3 × base line voltage × fault current magnitude.' : 'Enter valid fault inputs and calculate again.';
     }
+    var importantNotice =
+      (tabId === 'gen' && (!gen || gen.delta_deg >= gen.delta_max)) ||
+      (tabId === 'xfmr' && !xfmr) ||
+      (tabId === 'lines' && (!line || !!line.warning)) ||
+      (tabId === 'flow' && (!flow || !flow.converged)) ||
+      (tabId === 'faults' && !fault);
+    document.getElementById('pwr-notice-box').style.display = importantNotice ? '' : 'none';
   }
 
   // --- CALCULATION HANDLERS ---

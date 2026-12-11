@@ -141,7 +141,7 @@
     var zoneH = 265;
 
     // Zone 1: Generation & GSU
-    var z1X = 16, z1W = 160;
+    var z1X = 16, z1W = 200;
     ctx.fillStyle = 'rgba(31, 58, 95, 0.02)';
     ctx.fillRect(z1X, zoneY, z1W, zoneH);
     ctx.strokeStyle = 'rgba(31, 58, 95, 0.18)';
@@ -153,7 +153,7 @@
     ctx.fillText('ZONE 1: GEN (' + cascade.gen.voltage_kV + ' kV)', z1X + 8, zoneY + 14);
 
     // Zone 2: HV Transmission (230 kV)
-    var z2X = z1X + z1W + 6, z2W = 195;
+    var z2X = z1X + z1W + 6, z2W = 155;
     ctx.fillStyle = 'rgba(124, 58, 237, 0.02)';
     ctx.fillRect(z2X, zoneY, z2W, zoneH);
     ctx.strokeStyle = 'rgba(124, 58, 237, 0.2)';
@@ -211,32 +211,40 @@
     ctx.fillText('G1 Gen', genX, y - 24);
     ctx.fillStyle = t.muted;
     ctx.font = '9.5px system-ui, sans-serif';
-    ctx.fillText(cascade.gen.voltage_kV + ' kV (' + cascade.gen.power_MVA + 'MVA)', genX, y + 30);
-    ctx.fillText(cascade.gen.current_kA.toFixed(1) + ' kA', genX, y + 42);
+    ctx.fillText(cascade.gen.voltage_kV + ' kV (' + cascade.gen.power_MVA + 'MVA)', genX, y + 50);
+    ctx.fillText(cascade.gen.current_kA.toFixed(1) + ' kA', genX, y + 62);
 
     // Wire to Circuit Breaker CB-1
-    var cb1X = z1X + 78;
+    var cb1X = z1X + 96;
     ctx.strokeStyle = t.primary;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(genX + 18, y);
-    ctx.lineTo(cb1X - 7, y);
+    ctx.lineTo(cb1X - 9, y);
     ctx.stroke();
 
-    // Circuit Breaker [X]
-    ctx.strokeRect(cb1X - 7, y - 7, 14, 14);
+    // Circuit Breaker — IEEE std two-triangle symbol (open contacts)
+    var cbS = 9; // half-size
+    ctx.strokeStyle = t.primary; ctx.lineWidth = 1.8;
+    // Left triangle (pointing right)
     ctx.beginPath();
-    ctx.moveTo(cb1X - 5, y - 5); ctx.lineTo(cb1X + 5, y + 5);
-    ctx.moveTo(cb1X + 5, y - 5); ctx.lineTo(cb1X - 5, y + 5);
-    ctx.stroke();
-    ctx.fillStyle = t.muted;
-    ctx.font = '9px system-ui, sans-serif';
-    ctx.fillText('CB-1', cb1X, y - 11);
+    ctx.moveTo(cb1X - cbS, y - cbS); ctx.lineTo(cb1X - cbS, y + cbS); ctx.lineTo(cb1X, y); ctx.closePath(); ctx.stroke();
+    // Right triangle (pointing left)
+    ctx.beginPath();
+    ctx.moveTo(cb1X + cbS, y - cbS); ctx.lineTo(cb1X + cbS, y + cbS); ctx.lineTo(cb1X, y); ctx.closePath(); ctx.stroke();
+    // Gap line between tips
+    ctx.beginPath(); ctx.moveTo(cb1X - 2, y); ctx.lineTo(cb1X + 2, y); ctx.stroke();
+    // Label
+    ctx.fillStyle = t.muted; ctx.font = '9px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CB-1', cb1X, y - cbS - 5);
+    ctx.fillStyle = t.primary; ctx.font = '500 8px system-ui, sans-serif';
+    ctx.fillText('245kV SF6', cb1X, y + cbS + 10);
 
     // Wire to GSU Transformer T1
-    var gsuX = z1X + 124;
+    var gsuX = z1X + 154;
+    ctx.strokeStyle = t.primary; ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(cb1X + 7, y);
+    ctx.moveTo(cb1X + cbS, y);
     ctx.lineTo(gsuX - 16, y);
     ctx.stroke();
 
@@ -247,7 +255,7 @@
     ctx.fillText('GSU T1', gsuX, y - 24);
     ctx.fillStyle = t.muted;
     ctx.font = '9px system-ui, sans-serif';
-    ctx.fillText(cascade.gsu.primary_kV + '/' + cascade.gsu.secondary_kV + ' kV', gsuX, y + 30);
+    ctx.fillText(cascade.gsu.primary_kV + '/' + cascade.gsu.secondary_kV + ' kV', gsuX, y + 50);
 
     // Wire to Bus 1
     var bus1X = z2X + 14;
@@ -274,7 +282,7 @@
     ctx.fillText(cascade.gsu.secondary_kV + ' kV', bus1X, y + 60);
 
     // Transmission Line with Tower Symbol
-    var towerX = z2X + 105;
+    var towerX = z2X + 80;
     ctx.strokeStyle = t.transPurple;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -347,29 +355,59 @@
     ctx.fillText('BUS 2', bus2X, y - 54);
     ctx.fillText(cascade.substation.bus_kV + ' kV', bus2X, y + 60);
 
-    // Recloser [R]
-    var recX = z3X + 116;
-    ctx.strokeStyle = t.cadBlue;
-    ctx.lineWidth = 2;
+    // Recloser — improved symbol: rectangle with arc-interrupt mark
+    var recX = z3X + 148;
+    ctx.strokeStyle = t.cadBlue; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(bus2X, y);
-    ctx.lineTo(recX - 8, y);
+    ctx.lineTo(recX - 10, y);
     ctx.stroke();
 
-    ctx.strokeRect(recX - 8, y - 8, 16, 16);
-    ctx.fillStyle = t.textBlue;
-    ctx.font = '500 11px system-ui, sans-serif';
-    ctx.fillText('R', recX, y + 2.5);
-    ctx.font = '8.5px system-ui, sans-serif';
-    ctx.fillStyle = t.muted;
-    ctx.fillText('Recloser', recX, y - 12);
+    // Recloser body: rectangle
+    ctx.strokeRect(recX - 10, y - 9, 20, 18);
+    // Arc-interrupt symbol: small arc inside
+    ctx.beginPath();
+    ctx.arc(recX, y, 5, Math.PI, 0);
+    ctx.stroke();
+    // Diagonal trip line
+    ctx.beginPath();
+    ctx.moveTo(recX - 7, y + 7); ctx.lineTo(recX + 7, y - 7); ctx.stroke();
+
+    ctx.fillStyle = t.textBlue; ctx.font = '500 8.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('RECLOSER', recX, y - 14);
+    ctx.fillStyle = t.muted; ctx.font = '8px system-ui, sans-serif';
+    ctx.fillText('C37.60', recX, y + 22);
+
+    // Voltage Regulator — between BUS 2 and recloser
+    // IEEE symbol: circle with adjustable-transformer tap arrow
+    var regX = z3X + 112;
+    ctx.strokeStyle = t.cadBlue; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bus2X, y); ctx.lineTo(regX - 14, y); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(regX + 14, y); ctx.lineTo(recX - 10, y); ctx.stroke();
+
+    // Regulator circle (autotransformer symbol)
+    ctx.beginPath(); ctx.arc(regX, y, 13, 0, Math.PI * 2); ctx.stroke();
+    // Inner winding arc (secondary)
+    ctx.beginPath(); ctx.arc(regX, y, 8, 0, Math.PI * 2); ctx.stroke();
+    // Tap-changer arrow (diagonal through centre, with arrowhead)
+    ctx.lineWidth = 1.5;
+    drawArrow(ctx, regX - 9, y + 9, regX + 9, y - 9, t.cadBlue, 5);
+    // Label
+    ctx.fillStyle = t.textBlue; ctx.font = '500 8px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('REG', regX, y - 18);
+    ctx.fillStyle = t.muted; ctx.font = '7.5px system-ui, sans-serif';
+    ctx.fillText('±10%', regX, y + 22);
+    ctx.fillText('32-step', regX, y + 30);
+    ctx.lineWidth = 2;
 
     // Primary feeder, shown as overhead pole or underground cable
-    var poleX = z3X + 180;
+    var poleX = z3X + 196;
     ctx.strokeStyle = t.cadBlue;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(recX + 8, y);
+    ctx.moveTo(recX + 10, y);
     ctx.lineTo(z3X + z3W, y);
     ctx.stroke();
 
@@ -408,8 +446,9 @@
 
     drawTransformerSymbol(ctx, distTX, y, 10, t.accent);
     ctx.fillStyle = t.accent;
-    ctx.font = '500 10px system-ui, sans-serif';
-    ctx.fillText('Dist Xfmr', distTX, y - 22);
+    ctx.font = '500 9px system-ui, sans-serif';
+    ctx.fillText('Distribution', distTX, y - 32);
+    ctx.fillText('Transformer', distTX, y - 22);
     ctx.fillStyle = t.muted;
     ctx.font = '9px system-ui, sans-serif';
     ctx.fillText(cascade.distTransformer.rating_kVA + ' kVA', distTX, y + 26);
@@ -468,7 +507,7 @@
     var apparatusMap = {
       gsu_breaker: { x: cb1X, label: 'SUBSTATION BREAKER (IEEE C37.04)', color: t.primary, cardIdx: 0 },
       sub_xfmr: { x: subTX, label: 'SUBSTATION POWER XFMR (IEEE C57.12)', color: t.cadBlue, cardIdx: 0 },
-      voltage_regulator: { x: bus2X, label: 'STEP-VOLTAGE REGULATOR (IEEE C57.15)', color: t.cadBlue, cardIdx: 1 },
+      voltage_regulator: { x: regX, label: 'STEP-VOLTAGE REGULATOR (IEEE C57.15)', color: t.cadBlue, cardIdx: 1 },
       feeder_recloser: { x: recX, label: 'AUTOMATIC RECLOSER (IEEE C37.60)', color: t.cadBlue, cardIdx: 1 },
       dist_switchgear: { x: poleX, label: 'PADMOUNT SWITCHGEAR (IEEE C37.74)', color: '#059669', cardIdx: 1 },
       dist_xfmr: { x: distTX, label: '3φ PADMOUNT TRANSFORMER (IEEE C57.12.22)', color: t.accent, cardIdx: 2 },
@@ -480,21 +519,22 @@
 
     var activeTarget = apparatusMap[apparatusTarget];
     if (activeTarget) {
+      var haloRadius = apparatusTarget === 'gsu_breaker' ? 34 : 22;
       // 1. Glowing Amber Halo Ring around the target apparatus symbol
       ctx.strokeStyle = 'rgba(217, 119, 6, 0.22)';
       ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.arc(activeTarget.x, y, 26, 0, Math.PI * 2);
+      ctx.arc(activeTarget.x, y, haloRadius + 4, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = '#d97706';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(activeTarget.x, y, 22, 0, Math.PI * 2);
+      ctx.arc(activeTarget.x, y, haloRadius, 0, Math.PI * 2);
       ctx.stroke();
 
       // 2. Vertical Pointer Arrow down to the apparatus
-      drawArrow(ctx, activeTarget.x, y - 50, activeTarget.x, y - 24, '#d97706', 7);
+      drawArrow(ctx, activeTarget.x, y - 50, activeTarget.x, y - haloRadius - 2, '#d97706', 7);
 
       // 3. Floating Amber Callout Chip above the apparatus (Dynamically Sized with Generous Border)
       var cleanLabel = activeTarget.label.split('(')[0].trim();
@@ -577,7 +617,194 @@
     // Bottom Light Telemetry Bar
     var teleText = 'ILLUSTRATIVE: Trans ' + cascade.transmission.voltage_recv_kV.toFixed(1) + 'kV | REGULATED BUS → Feeder ' + cascade.feeder.end_kV.toFixed(2) + 'kV → Meter ' + cascade.customerMeter.terminal_V.toFixed(1) + 'V | ANSI ' + cascade.customerMeter.ansi.code + ' | Drop: ' + cascade.customerMeter.total_pct_drop.toFixed(2) + '%';
     drawTelemetryBar(ctx, w, h, teleText);
+    return {
+      breaker: { x: cb1X, y: y },
+      recloser: { x: recX, y: y },
+      feeder: { x: poleX, y: y },
+      transformer: { x: distTX, y: y },
+      meter: { x: meterX, y: y }
+    };
   }
+
+  function drawEquipmentDetail(canvas, type) {
+    var c = initCanvas(canvas);
+    var ctx = c.ctx, t = c.t;
+    var parts, specs, note;
+
+    function box(x, y, w, h, fill, stroke) {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke || '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeRect(x, y, w, h);
+    }
+
+    function label(text, x, y, font, color) {
+      ctx.fillStyle = color || t.primary;
+      ctx.font = font || '10px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, x, y);
+    }
+
+    function bushing(x, top, bottom) {
+      box(x - 6, top, 12, bottom - top, '#cbd5e1', '#64748b');
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1;
+      for (var y = top + 8; y < bottom - 3; y += 8) {
+        ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.stroke();
+      }
+      ctx.fillStyle = '#475569';
+      ctx.beginPath(); ctx.arc(x, top, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = t.primary;
+    ctx.font = '600 14px system-ui, sans-serif';
+
+    if (type === 'feeder_recloser') {
+      ctx.fillText('AUTOMATIC RECLOSER — ILLUSTRATIVE EQUIPMENT', 20, 24);
+      label('Three-phase vacuum recloser with separate control cabinet', 20, 42, '11px system-ui, sans-serif', t.muted);
+
+      ['A', 'B', 'C'].forEach(function (phase, index) {
+        var x = 120 + index * 75;
+        label('PHASE ' + phase, x - 23, 74, '600 9px system-ui, sans-serif');
+        bushing(x - 15, 88, 140);
+        bushing(x + 15, 88, 140);
+      });
+      box(75, 140, 265, 85, '#e2e8f0');
+      label('VACUUM INTERRUPTERS', 143, 157, '600 10px system-ui, sans-serif');
+      ['A', 'B', 'C'].forEach(function (phase, index) {
+        var x = 98 + index * 75;
+        box(x, 169, 44, 34, '#f8fafc', '#0284c7');
+        label(phase, x + 19, 190, '600 11px system-ui, sans-serif', t.textBlue);
+      });
+      box(65, 227, 285, 10, '#94a3b8');
+      label('INTERNAL CURRENT SENSORS', 82, 270, '600 9px system-ui, sans-serif', t.muted);
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(340, 190); ctx.lineTo(407, 190); ctx.lineTo(407, 225); ctx.stroke(); ctx.setLineDash([]);
+      box(355, 225, 125, 92, '#f1f5f9');
+      label('CONTROL CABINET', 367, 243, '600 9px system-ui, sans-serif');
+      box(369, 252, 96, 25, '#dbeafe', '#94a3b8');
+      label('TRIP / RECLOSE', 375, 268, '600 9px system-ui, sans-serif', t.textBlue);
+      label('Control + battery', 372, 298, '9px system-ui, sans-serif', t.muted);
+      parts = [
+        { id: 'recloser-terminals', name: 'Primary terminals', x: 55, y: 110, description: 'Two insulated terminals per phase connect the recloser between the incoming and outgoing feeder.' },
+        { id: 'recloser-interrupter', name: 'Vacuum interrupters', x: 55, y: 185, description: 'Vacuum interrupters open the circuit when the control detects a fault, then can reclose to restore power.' },
+        { id: 'recloser-sensors', name: 'Current sensors', x: 60, y: 266, description: 'Internal current sensors provide feeder-current measurements to the recloser control.' },
+        { id: 'recloser-control', name: 'Recloser control cabinet', x: 335, y: 272, description: 'The controller uses current-sensor inputs and configured timing to trip, reclose, or lock out the recloser.' }
+      ];
+      specs = [
+        ['Standard', 'IEEE C37.60'],
+        ['Rated voltage', '15.5 kV (110 kV BIL)'],
+        ['Continuous', '630 A RMS'],
+        ['Interrupting', '12.5 kA symmetrical'],
+        ['Interrupter', 'Vacuum / solid dielectric'],
+        ['Reclosing', 'Up to 4 shots'],
+        ['Automation', 'DNP3 / Modbus example']
+      ];
+      note = ['Opens on faults and attempts to restore', 'service when the fault is temporary.'];
+    } else if (type === 'voltage_regulator') {
+      ctx.fillText('STEP-VOLTAGE REGULATOR — ILLUSTRATIVE EQUIPMENT', 20, 24);
+      label('Single-phase regulator with conceptual internal components', 20, 42, '11px system-ui, sans-serif', t.muted);
+
+      [125, 200, 275].forEach(function (x, index) {
+        label(['SOURCE', 'LOAD', 'COMMON'][index], x - 20, 78, '600 9px system-ui, sans-serif');
+        bushing(x, 91, 135);
+      });
+      box(85, 132, 230, 10, '#94a3b8');
+      box(95, 142, 210, 155, '#e2e8f0');
+      label('REGULATOR TANK', 147, 159, '600 10px system-ui, sans-serif');
+      box(108, 170, 83, 92, '#f8fafc', '#94a3b8');
+      label('WINDING', 123, 184, '600 9px system-ui, sans-serif');
+      ctx.strokeStyle = '#b45309'; ctx.lineWidth = 2;
+      [199, 212, 225, 238].forEach(function (y) {
+        ctx.beginPath(); ctx.arc(150, y, 6, 0, Math.PI * 2); ctx.stroke();
+      });
+      box(208, 170, 83, 92, '#f8fafc', '#94a3b8');
+      label('TAP', 238, 188, '600 10px system-ui, sans-serif');
+      label('CHANGER', 224, 203, '600 10px system-ui, sans-serif');
+      label('Motor drive', 222, 239, '9px system-ui, sans-serif', t.muted);
+      label('Oil-filled tank', 143, 284, '9px system-ui, sans-serif', t.muted);
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(305, 230); ctx.lineTo(345, 230); ctx.stroke(); ctx.setLineDash([]);
+      box(345, 190, 135, 105, '#f1f5f9');
+      label('VOLTAGE CONTROL', 357, 208, '600 9px system-ui, sans-serif');
+      box(360, 218, 105, 25, '#dbeafe', '#94a3b8');
+      label('TAP INDICATION', 371, 234, '600 9px system-ui, sans-serif', t.textBlue);
+      label('Settings / voltage', 363, 268, '9px system-ui, sans-serif', t.muted);
+      parts = [
+        { id: 'regulator-terminals', name: 'Regulator terminals', x: 70, y: 105, description: 'Source, load and common terminals connect the single-phase regulator into the feeder.' },
+        { id: 'regulator-winding', name: 'Regulator winding', x: 75, y: 195, description: 'The autotransformer winding provides the voltage change applied to the feeder.' },
+        { id: 'regulator-tap', name: 'Tap changer', x: 325, y: 170, description: 'A motor-driven tap changer adjusts the effective winding connection in discrete steps.' },
+        { id: 'regulator-control', name: 'Voltage control', x: 325, y: 265, description: 'The controller monitors voltage and directs tap changes according to its settings, including line-drop compensation.' }
+      ];
+      specs = [
+        ['Standard', 'IEEE C57.15'],
+        ['Phase', 'Single phase'],
+        ['Rating', '578 kVA example'],
+        ['Voltage', '7.62 kV / 13.2 kV GrdY'],
+        ['Range', '±10%'],
+        ['Tap steps', '32 (0.625% each)'],
+        ['Control', 'Line-drop compensation']
+      ];
+      note = ['The controller selects taps to boost or', 'buck voltage as feeder conditions change.'];
+    } else if (type === 'gsu_breaker') {
+      ctx.fillText('TRANSMISSION CIRCUIT BREAKER — ILLUSTRATIVE EQUIPMENT', 20, 24);
+      label('Three-pole SF6 breaker shown as a conceptual substation elevation', 20, 42, '11px system-ui, sans-serif', t.muted);
+
+      [105, 235, 365].forEach(function (x, index) {
+        label('PHASE ' + ['A', 'B', 'C'][index], x - 22, 75, '600 9px system-ui, sans-serif');
+        bushing(x - 30, 90, 137);
+        bushing(x + 30, 90, 137);
+        box(x - 43, 137, 86, 38, '#cbd5e1');
+        label('SF6', x - 10, 160, '600 10px system-ui, sans-serif');
+        box(x - 8, 175, 16, 92, '#e2e8f0');
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1;
+        for (var y = 185; y < 263; y += 10) {
+          ctx.beginPath(); ctx.moveTo(x - 11, y); ctx.lineTo(x + 11, y); ctx.stroke();
+        }
+      });
+      box(45, 267, 380, 12, '#94a3b8');
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(95, 279); ctx.lineTo(95, 337); ctx.moveTo(375, 279); ctx.lineTo(375, 300); ctx.stroke();
+      box(345, 300, 135, 55, '#f1f5f9');
+      label('OPERATING', 372, 320, '600 9px system-ui, sans-serif');
+      label('MECHANISM', 370, 335, '600 9px system-ui, sans-serif');
+      label('SUPPORT FRAME', 113, 326, '9px system-ui, sans-serif', t.muted);
+      parts = [
+        { id: 'breaker-terminals', name: 'Breaker terminals', x: 48, y: 105, description: 'Insulated high-voltage terminals connect each breaker pole to the transmission circuit.' },
+        { id: 'breaker-interrupters', name: 'SF6 interrupter chambers', x: 43, y: 155, description: 'The interrupter chambers separate contacts and use SF6 gas to help extinguish the arc during interruption.' },
+        { id: 'breaker-support', name: 'Insulating supports', x: 48, y: 225, description: 'Insulating supports separate energized breaker components from the grounded mounting frame.' },
+        { id: 'breaker-mechanism', name: 'Operating mechanism', x: 325, y: 325, description: 'The operating mechanism opens and closes the breaker poles in response to protection and control signals.' }
+      ];
+      specs = [
+        ['Standard', 'IEEE C37.04 / C37.09'],
+        ['Rated voltage', '245 kV class'],
+        ['Continuous', '2000 A'],
+        ['Interrupting', '40 kA symmetrical'],
+        ['Poles', 'Three'],
+        ['Arc medium', 'SF6 gas'],
+        ['Duty cycle', 'O-0.3s-CO-3min-CO']
+      ];
+      note = ['Protection and control signals operate', 'the breaker to isolate faulted equipment.'];
+    } else {
+      throw new Error('Unsupported equipment detail diagram: ' + type);
+    }
+
+    box(510, 56, 320, 310, '#f8fafc', '#e2e8f0');
+    label('EXAMPLE SPECIFICATIONS & RATINGS', 524, 76, '500 10px system-ui, sans-serif');
+    specs.forEach(function (spec, index) {
+      var y = 98 + index * 22;
+      label(spec[0] + ':', 524, y, '9.5px system-ui, sans-serif', t.muted);
+      label(spec[1], 630, y, '500 10px system-ui, sans-serif', t.text);
+    });
+    label('HOW IT WORKS', 524, 324, '500 10px system-ui, sans-serif', t.accent);
+    label(note[0], 524, 340, '9.5px system-ui, sans-serif', t.text);
+    label(note[1], 524, 354, '9.5px system-ui, sans-serif', t.text);
+    drawTelemetryBar(ctx, c.w, c.h, 'ILLUSTRATIVE ONLY — verify equipment configuration and ratings with the manufacturer');
+    return parts;
+  }
+
 
   // =========================================================================
   // 2. VOLTAGE PROFILE CURVE & ANSI C84.1 TOLERANCE ENVELOPE
@@ -1021,11 +1248,11 @@
 
     // ── Hit zones registry ───────────────────────────────────────────────────
     var hitZones = [];
-    function reg(id, x, y, r) { hitZones.push({ id: id, x: x, y: y, r: r }); }
+    function reg(id, x, y, r, source) { hitZones.push({ id: id, x: x, y: y, r: r, source: source || 'hardware' }); }
 
     // ── BALLOON helper ───────────────────────────────────────────────────────
     var balloonSeq = 0;
-    function balloon(bx, by, lx, ly, label, color) {
+    function balloon(bx, by, lx, ly, label, color, hitId, labelOffsetY) {
       balloonSeq++;
       color = color || t.primary;
       var num = String(balloonSeq);
@@ -1036,7 +1263,8 @@
       ctx.setLineDash([]);
       // Bubble
       var r = 9;
-      ctx.fillStyle = color;
+      ctx.fillStyle = activeItem && activeItem.source === 'callout' &&
+        activeItem.x === lx && activeItem.y === ly ? '#7c3aed' : color;
       ctx.beginPath(); ctx.arc(lx, ly, r, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = '700 9px system-ui,sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(num, lx, ly + 3);
@@ -1045,7 +1273,37 @@
       var labX = lx + (r + 4) * lDir;
       ctx.fillStyle = color; ctx.font = '500 9.5px system-ui,sans-serif';
       ctx.textAlign = lDir > 0 ? 'left' : 'right';
-      ctx.fillText(label, labX, ly + 3);
+      ctx.fillText(label, labX, ly + (labelOffsetY === undefined ? 3 : labelOffsetY));
+      if (hitId) reg(hitId, lx, ly, r + 3, 'callout');
+    }
+
+    function drawRoadRecognitionNote(items, noteH, showHint) {
+      var noteX = 530, noteY = 56, noteW = 290;
+      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
+      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
+
+      var iy = noteY + 36;
+      items.forEach(function (it) {
+        ctx.fillStyle = t.primary; ctx.font = '600 9px system-ui,sans-serif';
+        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy);
+        ctx.fillStyle = t.muted; ctx.font = '8.5px system-ui,sans-serif';
+        var words = it.body.split(' '), line = '', lines = [];
+        words.forEach(function (word) {
+          var test = line ? line + ' ' + word : word;
+          if (ctx.measureText(test).width > noteW - 28) { lines.push(line); line = word; } else { line = test; }
+        });
+        if (line) lines.push(line);
+        lines.forEach(function (text, li) { ctx.fillText(text, noteX + 22, iy + 9 + li * 9); });
+        iy += 9 + lines.length * 9 + 3;
+      });
+
+      if (showHint) {
+        ctx.fillStyle = t.accent; ctx.font = '500 9px system-ui,sans-serif';
+        ctx.fillText('💡 Click any numbered component for detail', noteX + 12, noteY + noteH - 10);
+      }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -1133,49 +1391,24 @@
 
       // ── BALLOONS ──────────────────────────────────────────────────────────
       balloonSeq = 0;
-      balloon(px - 75, armY - 19, px - 110, armY - 38, '15 kV Pin Insulator', t.primary);
-      balloon(px, armY + 2, px - 10, armY + 48, '8 ft Fir Crossarm', '#92400e');
-      balloon(arrX, arrY, px - 90, arrY + 30, 'Lightning Arrester (MOV)', '#0f172a');
-      balloon(cutX, cutY, px - 95, cutY + 44, '100A Expulsion Cutout', '#d97706');
-      balloon(xfX, xfY, px + 90, xfY + 55, '50 kVA Transformer Can', t.accent);
-      balloon(px + 130, xfY - 10, px + 140, xfY + 24, '120/240 V Service Drop', t.accent);
-      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'Multi-Ground Neutral (MGN)', t.ground);
-      balloon(px - 8, commsY, px - 90, commsY + 36, 'Telecom Strand', '#334155');
+      balloon(px - 75, armY - 19, px - 130, armY - 18, '15 kV Pin Insulator', t.primary, 'insulator');
+      balloon(px, armY + 2, px + 22, armY + 52, '8 ft Fir Crossarm', '#92400e', 'crossarm');
+      balloon(arrX, arrY, px - 118, arrY + 24, 'Lightning Arrester (MOV)', '#0f172a', 'arrester');
+      balloon(cutX, cutY, px - 118, cutY + 58, '100A Expulsion Cutout', '#d97706', 'cutout');
+      balloon(xfX, xfY, px + 95, xfY + 42, '50 kVA Transformer Can', t.accent, 'transformer');
+      balloon(px + 130, xfY - 10, px + 142, xfY + 28, '120/240 V Service Drop', t.accent, 'servicedrop');
+      balloon(px - 10, mgnY, px - 118, mgnY + 44, 'Multi-Ground Neutral (MGN)', t.ground, 'mgn');
+      balloon(px - 8, commsY, px - 118, commsY + 44, 'Telecom Strand', '#334155', 'telecom');
 
       // ── Road-recognition note ─────────────────────────────────────────────
-      var noteX = 530, noteY = 56, noteW = 290, noteH = 272;
-      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
-      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
-      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
-      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
-      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
-
-      var items = [
-        { n: '①', title: 'Three wires on crossarm', body: 'The top 3 conductors are the 13 kV primary. Thicker than telephone wire, spaced ~30 in apart.' },
-        { n: '②', title: 'Small diagonal tube', body: 'The cutout — a fuse holder that swings open (drops) when blown. Opens like a little trapdoor.' },
-        { n: '③', title: 'Dark cylinder, 4 in tall', body: 'Lightning arrester. Absorbs voltage spikes before they reach the transformer.' },
-        { n: '④', title: 'Grey cylinder or box', body: 'The transformer can — steps 13 kV down to 120/240 V. Usually tagged with kVA rating.' },
-        { n: '⑤', title: 'Twisted trio of wires down', 'body': 'Service drop triplex — 2 hot + 1 neutral going to the weatherhead on your house.' },
-        { n: '⑥', title: 'Single bare wire, lower', body: 'MGN neutral — continuous all the way back to the substation, grounded at every pole.' }
-      ];
-      var iy = noteY + 36;
-      items.forEach(function (it) {
-        ctx.fillStyle = t.primary; ctx.font = '600 9.5px system-ui,sans-serif';
-        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy);
-        ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif';
-        // word-wrap to ~270px
-        var words = it.body.split(' '), line = '', lines = [];
-        words.forEach(function (w) {
-          var test = line ? line + ' ' + w : w;
-          if (ctx.measureText(test).width > noteW - 28) { lines.push(line); line = w; } else { line = test; }
-        });
-        if (line) lines.push(line);
-        lines.forEach(function (l, li) { ctx.fillText(l, noteX + 22, iy + 11 + li * 11); });
-        iy += 11 + lines.length * 11 + 6;
-      });
-
-      ctx.fillStyle = t.accent; ctx.font = '500 9px system-ui,sans-serif';
-      ctx.fillText('💡 Click any numbered component for detail', noteX + 12, noteY + noteH - 10);
+      drawRoadRecognitionNote([
+        { n: '①', title: 'Three wires on crossarm', body: 'Three 13 kV primary conductors spaced about 30 in apart.' },
+        { n: '②', title: 'Small diagonal tube', body: 'The fuse tube drops open when it blows, isolating the transformer.' },
+        { n: '③', title: 'Dark cylinder, 4 in tall', body: 'MOV arrester diverts lightning surges to ground before they reach the transformer.' },
+        { n: '④', title: 'Grey cylinder or box', body: 'Steps primary voltage down to 120/240 V; rating is on the nameplate.' },
+        { n: '⑤', title: 'Twisted trio of wires down', body: 'Triplex carries two 120 V legs and neutral to the house.' },
+        { n: '⑥', title: 'Single bare wire, lower', body: 'Grounded at each pole and continuous back to the substation.' }
+      ], 272, true);
 
     } else if (poleType === 'recloser') {
       // ══ RECLOSER POLE ══════════════════════════════════════════════════════
@@ -1266,45 +1499,22 @@
 
       // ── BALLOONS ──────────────────────────────────────────────────────────
       balloonSeq = 0;
-      balloon(pins[1].x, armY - 15, px - 90, armY - 32, '13 kV Primary Conductors', t.primary);
-      balloon(arrXL, rcY - 10, px - 110, rcY - 30, 'Surge Arresters (both sides)', '#0f172a');
-      balloon(rcX, rcY, px + 90, rcY - 40, 'Recloser Body (3-phase)', '#374151');
-      balloon(rcX, rcY + 2, px + 100, rcY + 30, 'Internal CT (senses fault)', '#0284c7');
-      balloon(cbX + cbW / 2, cbY + cbH / 2, px + 100, cbY + 50, 'Electronic Control Box', '#475569');
-      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'MGN Neutral', t.ground);
+      balloon(pins[1].x, armY - 15, px - 120, armY - 18, '13 kV Primary Conductors', t.primary, 'primary');
+      balloon(arrXL, rcY - 10, px - 110, rcY - 30, 'Surge Arresters (both sides)', '#0f172a', 'arrester');
+      balloon(rcX, rcY, px + 90, rcY - 40, 'Recloser Body (3-phase)', '#374151', 'recloser');
+      balloon(rcX, rcY + 2, px + 45, rcY + 30, 'Internal CT (senses fault)', '#0284c7', 'ct');
+      balloon(cbX + cbW / 2, cbY + cbH / 2, px + 100, cbY + 50, 'Electronic Control Box', '#475569', 'ctrlbox');
+      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'MGN Neutral', t.ground, 'mgn');
 
       // ── Road-recognition panel ────────────────────────────────────────────
-      var noteX = 530, noteY = 56, noteW = 290, noteH = 272;
-      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
-      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
-      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
-      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
-      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
-
-      var ritems = [
-        { n: '①', title: 'Three wires on crossarm', body: 'Same 13 kV primary as any distribution pole.' },
-        { n: '②', title: 'Grey rectangular box, mid-pole', body: 'The recloser. About the size of a car battery box, 2–3 ft wide. Sits at ~28 ft on the pole, below the crossarm.' },
-        { n: '③', title: 'No transformer can', body: 'There is NO grey cylinder — recloser poles don\'t step voltage down. Power flows through and continues.' },
-        { n: '④', title: 'Small box lower on pole', body: 'The control/battery box, ~15 ft up. Contains the trip logic and backup battery. Has a small cable running up.' },
-        { n: '⑤', title: 'You won\'t see the CT', body: 'The current transformer is sealed inside the recloser body. It senses fault current to trigger re-closing.' },
-        { n: '⑥', title: 'Usually on main road poles', body: 'Reclosers protect main feeders. They\'re rare on residential spur lines.' }
-      ];
-      var iy = noteY + 36;
-      ritems.forEach(function (it) {
-        ctx.fillStyle = '#374151'; ctx.font = '600 9.5px system-ui,sans-serif';
-        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy);
-        ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif';
-        var words = it.body.split(' '), line = '', lines = [];
-        words.forEach(function (w) {
-          var test = line ? line + ' ' + w : w;
-          if (ctx.measureText(test).width > noteW - 28) { lines.push(line); line = w; } else { line = test; }
-        });
-        if (line) lines.push(line);
-        lines.forEach(function (l, li) { ctx.fillText(l, noteX + 22, iy + 11 + li * 11); });
-        iy += 11 + lines.length * 11 + 6;
-      });
-      ctx.fillStyle = t.accent; ctx.font = '500 9px system-ui,sans-serif';
-      ctx.fillText('💡 Click any numbered component for detail', noteX + 12, noteY + noteH - 10);
+      drawRoadRecognitionNote([
+        { n: '①', title: 'Three wires on crossarm', body: 'Three-phase primary conductors feed the recloser.' },
+        { n: '②', title: 'Grey rectangular box, mid-pole', body: 'Opens on faults and recloses to clear temporary faults; locks out on permanent faults.' },
+        { n: '③', title: 'No transformer can', body: 'No step-down: the recloser switches feeder voltage without changing it.' },
+        { n: '④', title: 'Small box lower on pole', body: 'Trip logic and backup battery; a control cable links it to the recloser.' },
+        { n: '⑤', title: 'You won\'t see the CT', body: 'An internal current transformer detects fault current and triggers a trip.' },
+        { n: '⑥', title: 'Usually on main road poles', body: 'Protects main feeders, usually along roads rather than residential spurs.' }
+      ], 272, true);
 
     } else {
       // ══ TANGENT PASS-THROUGH POLE ══════════════════════════════════════════
@@ -1316,41 +1526,21 @@
 
       // ── BALLOONS ──────────────────────────────────────────────────────────
       balloonSeq = 0;
-      balloon(pins[0].x, armY - 19, px - 110, armY - 38, 'Phase A — ACSR Conductor', t.phaseA);
-      balloon(pins[1].x, armY - 19, px - 20, armY - 50, 'Phase B — ACSR Conductor', t.phaseB);
-      balloon(pins[2].x, armY - 19, px + 110, armY - 38, 'Phase C — ACSR Conductor', t.phaseC);
-      balloon(px, armY + 2, px - 10, armY + 50, '8 ft Crossarm', '#92400e');
-      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'MGN Neutral', t.ground);
-      balloon(px - 8, commsY, px - 90, commsY + 36, 'Telecom Strand', '#334155');
+      balloon(pins[0].x, armY - 19, px - 160, armY - 18, 'Phase A ACSR', t.phaseA, 'primary');
+      balloon(pins[1].x, armY - 19, px - 40, armY - 18, 'Phase B ACSR', t.phaseB, 'primary', -4);
+      balloon(pins[2].x, armY - 19, px + 105, armY - 18, 'Phase C ACSR', t.phaseC, 'primary');
+      balloon(px, armY + 2, px - 10, armY + 50, '8 ft Crossarm', '#92400e', 'crossarm');
+      balloon(px - 10, mgnY, px - 90, mgnY + 36, 'MGN Neutral', t.ground, 'mgn');
+      balloon(px - 8, commsY, px - 90, commsY + 36, 'Telecom Strand', '#334155', 'telecom');
       reg('crossarm', px, armY, 14);
       reg('insulator', pins[0].x, armY - 19, 10);
 
-      var noteX = 530, noteY = 56, noteW = 290, noteH = 220;
-      ctx.fillStyle = '#f8fafc'; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
-      ctx.fillRect(noteX, noteY, noteW, noteH); ctx.strokeRect(noteX, noteY, noteW, noteH);
-      ctx.fillStyle = t.primary; ctx.font = '600 10.5px system-ui,sans-serif'; ctx.textAlign = 'left';
-      ctx.fillText('🚗  WHAT YOU SEE FROM THE ROAD', noteX + 12, noteY + 18);
-      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(noteX + 12, noteY + 24, noteW - 24, 1);
-      var titems = [
-        { n: '①', title: 'Three top wires', body: '13 kV primary — continuous, no fuse, no can.' },
-        { n: '②', title: 'No grey cylinder', body: 'No transformer on this pole. Power just passes through.' },
-        { n: '③', title: 'One bare wire, lower down', body: 'MGN neutral, common to the whole feeder.' },
-        { n: '④', title: 'Cable at 20 ft', body: 'Telecom strand — cable TV, fiber, or telephone.' }
-      ];
-      var iy2 = noteY + 36;
-      titems.forEach(function (it) {
-        ctx.fillStyle = t.primary; ctx.font = '600 9.5px system-ui,sans-serif';
-        ctx.fillText(it.n + '  ' + it.title, noteX + 12, iy2);
-        ctx.fillStyle = t.muted; ctx.font = '9px system-ui,sans-serif';
-        var words = it.body.split(' '), line = '', lines2 = [];
-        words.forEach(function (w) {
-          var test = line ? line + ' ' + w : w;
-          if (ctx.measureText(test).width > noteW - 28) { lines2.push(line); line = w; } else { line = test; }
-        });
-        if (line) lines2.push(line);
-        lines2.forEach(function (l, li) { ctx.fillText(l, noteX + 22, iy2 + 11 + li * 11); });
-        iy2 += 11 + lines2.length * 11 + 6;
-      });
+      drawRoadRecognitionNote([
+        { n: '①', title: 'Three top wires', body: '13 kV primary conductors run continuously; no fuse or transformer.' },
+        { n: '②', title: 'No grey cylinder', body: 'No transformer here: power passes through at primary voltage.' },
+        { n: '③', title: 'One bare wire, lower down', body: 'Multi-grounded neutral is bonded and grounded at each pole.' },
+        { n: '④', title: 'Cable at 20 ft', body: 'Carries cable, fiber, or telephone service.' }
+      ], 220, false);
     }
 
     // ── Shared lower hardware (all pole types) ───────────────────────────────
@@ -2452,6 +2642,7 @@
   // =========================================================================
   root.DistDraw = {
     drawGridCascade: drawGridCascade,
+    drawEquipmentDetail: drawEquipmentDetail,
     drawVoltageProfile: drawVoltageProfile,
     drawSplitPhaseDiagram: drawSplitPhaseDiagram,
     drawPoleFraming: drawPoleFraming,

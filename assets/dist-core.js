@@ -681,6 +681,7 @@
         pole_height_ft: specs.standard_height_ft,
         above_ground_ft: specs.above_ground_ft,
         primary_kV: primarykV,
+        poleType: options.poleType || (isXfmrPole ? 'transformer' : 'tangent'),
         hasTransformer: isXfmrPole,
         crossarm: specs.crossarm,
         cutout: specs.cutout,

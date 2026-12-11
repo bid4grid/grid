@@ -12,6 +12,7 @@
 
   var core = window.DistCore;
   var draw = window.DistDraw;
+  var specParts = [];
 
   if (!core || !draw) {
     console.error("Distribution CAD dependencies missing (dist-core.js or dist-draw.js).");
@@ -23,6 +24,7 @@
     activeTab: 'cascade',
     activeNode: 'feeder',
     activeApparatus: 'dist_xfmr', // 'dist_xfmr', 'feeder_recloser', 'dist_switchgear', 'voltage_regulator', 'gsu_breaker'
+    specDetailsOpen: false,
     guideOpen: true,
 
     // Master Cascade inputs
@@ -234,7 +236,7 @@
       highleg: 'Cascade load changes set this example load; High-Leg edits do not change Cascade.',
       network: 'Independent network example with separate feeder and load settings; primary voltage is fixed at 13.2 kV.',
       split: 'Independent residential example with separate loads and service settings. The neutral-current tile refers to this example.',
-      spec: 'Grid SLD uses the master model; some apparatus views use the Pole or Padmount example settings.'
+      spec: 'Grid Overview uses the master model; some equipment views use the Pole or Padmount example settings.'
     };
     var badge = document.getElementById('dist-sync-badge');
     if (badge) badge.textContent = descriptions[state.activeTab] || '';
@@ -270,9 +272,17 @@
     var n = state.networkResult;
 
     if (state.activeTab === 'cascade') {
-      draw.drawGridCascade(canvas, c, state.activeNode);
+      var cascadeTargets = draw.drawGridCascade(canvas, c, state.activeNode);
+      document.querySelectorAll('#pane-cascade [data-cascade-detail]').forEach(function (button) {
+        var target = cascadeTargets[button.getAttribute('data-cascade-detail')];
+        button.style.left = (target.x / canvas.width * 100) + '%';
+        button.style.top = (target.y / canvas.height * 100) + '%';
+      });
     } else if (state.activeTab === 'pole') {
       var poleModel = core.getHardwareModel('pole', { hasTransformer: state.poleHasXfmr, primary_kV: state.polekV, poleType: state.poleType });
+      canvas._poleModel = poleModel;
+      canvas._poleHover = null;
+      canvas.style.cursor = '';
       var poleHits = draw.drawPoleFraming(canvas, poleModel, null);
       // Store hit zones on canvas element for click handler
       canvas._poleHitZones = poleHits || [];
@@ -294,22 +304,67 @@
     } else if (state.activeTab === 'split') {
       draw.drawSplitPhaseDiagram(canvas, s);
     } else if (state.activeTab === 'spec') {
+      var specTargets;
+      var specLayer = document.getElementById('spec-hotspots');
+      document.getElementById('spec-detail-hint').textContent =
+        state.specViewMode === 'cad' && state.activeApparatus === 'pole_xfmr'
+          ? 'Click a numbered component for details.'
+          : 'Click ⓘ for details.';
+      var specPopup = canvas.parentElement.querySelector('#pole-component-popup');
+      if (specPopup) specPopup.remove();
+      canvas._poleHitZones = [];
+      canvas._poleModel = null;
+      canvas._poleHover = null;
+      canvas.style.cursor = '';
+      specParts = [];
       if (state.specViewMode === 'cad') {
         if (state.activeApparatus === 'pole_xfmr') {
           var poleModel = core.getHardwareModel('pole', { hasTransformer: true, primary_kV: state.polekV, poleType: 'transformer' });
-          draw.drawPoleFraming(canvas, poleModel, null);
+          canvas._poleModel = poleModel;
+          canvas._poleHitZones = draw.drawPoleFraming(canvas, poleModel, null);
         } else if (state.activeApparatus === 'dist_xfmr') {
           var padModel = core.getHardwareModel('padmount', { loopFeed: true, kVA: state.padkVA });
           draw.drawPadmountEnclosure(canvas, padModel, 'transformer');
+          specParts = [
+            { id: 'pad-primary', name: 'High-voltage bushings', x: 175, y: 180, description: 'Insulated bushings and elbows connect the transformer to the primary distribution cables.' },
+            { id: 'pad-secondary', name: 'Low-voltage terminals', x: 301, y: 195, description: 'The secondary terminals connect the transformer output to the customer service conductors.' }
+          ];
         } else if (state.activeApparatus === 'dist_switchgear') {
           var padModel = core.getHardwareModel('padmount', { loopFeed: true, kVA: state.padkVA });
           draw.drawPadmountEnclosure(canvas, padModel, 'switchgear');
+          specParts = [
+            { id: 'switchgear-primary', name: 'High-voltage connections', x: 175, y: 180, description: 'Insulated connections bring primary distribution cables into the switchgear.' },
+            { id: 'switchgear-control', name: 'Switchgear interrupters and controls', x: 300, y: 195, description: 'Switching and interruption equipment sectionalizes the feeder; controls operate and monitor the switches.' }
+          ];
         } else {
-          draw.drawGridCascade(canvas, c, null, state.activeApparatus);
+          specParts = draw.drawEquipmentDetail(canvas, state.activeApparatus);
         }
       } else {
-        draw.drawGridCascade(canvas, c, null, state.activeApparatus);
+        specTargets = draw.drawGridCascade(canvas, c, null, state.activeApparatus);
       }
+      specLayer.replaceChildren();
+      var items = specTargets ? [
+        { id: 'breaker', name: 'Transmission circuit breaker', x: specTargets.breaker.x, y: specTargets.breaker.y },
+        { id: 'recloser', name: 'Recloser', x: specTargets.recloser.x, y: specTargets.recloser.y },
+        { id: 'feeder', name: 'Feeder', x: specTargets.feeder.x, y: specTargets.feeder.y },
+        { id: 'transformer', name: 'Distribution transformer', x: specTargets.transformer.x, y: specTargets.transformer.y },
+        { id: 'meter', name: 'Customer meter', x: specTargets.meter.x, y: specTargets.meter.y }
+      ] : specParts;
+      items.forEach(function (item) {
+        var marker = document.createElement('button');
+        marker.type = 'button';
+        marker.className = 'dist-cascade-hotspot' + (specTargets ? '' : ' dist-spec-part');
+        marker.setAttribute(specTargets ? 'data-cascade-detail' : 'data-spec-part', item.id);
+        marker.setAttribute('aria-label', item.name + ' details');
+        marker.title = item.name + ' details';
+        marker.style.left = (item.x / canvas.width * 100) + '%';
+        marker.style.top = (item.y / canvas.height * 100) + '%';
+        var icon = document.createElement('span');
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = 'i';
+        marker.appendChild(icon);
+        specLayer.appendChild(marker);
+      });
     }
   }
 
@@ -420,17 +475,32 @@
         html += '      <div class="card-header">';
         html += '        <h2 class="card-title">📋 Bid4Grid Equipment CAD Diagram</h2>';
         html += '        <div class="btn-group cols-2" id="grp-specViewMode" style="margin:0;max-width:260px">';
-        html += '          <button type="button" class="' + (state.specViewMode === 'sld' ? 'active' : '') + '" data-spec-view="sld">Grid SLD</button>';
-        html += '          <button type="button" class="' + (state.specViewMode === 'cad' ? 'active' : '') + '" data-spec-view="cad">Apparatus CAD</button>';
+        html += '          <button type="button" class="' + (state.specViewMode === 'sld' ? 'active' : '') + '" data-spec-view="sld">Grid Overview</button>';
+        html += '          <button type="button" class="' + (state.specViewMode === 'cad' ? 'active' : '') + '" data-spec-view="cad">Equipment Detail</button>';
         html += '        </div>';
         html += '      </div>';
+        html += '      <p class="dist-cascade-hint" id="spec-detail-hint"></p>';
       } else {
         html += '      <div class="card-header">';
         html += '        <h2 class="card-title">' + tab.icon + ' ' + tab.full + ' CAD Diagram</h2>';
+        if (tab.id === 'cascade') html += '        <span class="dist-cascade-hint">Click ⓘ or equipment for details</span>';
         html += '      </div>';
       }
       html += '      <div class="dist-canvas-wrapper">';
+      if (tab.id === 'cascade' || tab.id === 'spec') html += '        <div class="dist-cascade-surface">';
       html += '        <canvas id="canvas-' + tab.id + '" class="dist-canvas" width="850" height="420"></canvas>';
+      if (tab.id === 'cascade') {
+        [
+          { id: 'recloser', name: 'Recloser' },
+          { id: 'feeder', name: 'Feeder' },
+          { id: 'transformer', name: 'Distribution transformer' },
+          { id: 'meter', name: 'Customer meter' }
+        ].forEach(function (item) {
+          html += '        <button type="button" class="dist-cascade-hotspot" data-cascade-detail="' + item.id + '" aria-label="' + item.name + ' details" title="' + item.name + ' details"><span aria-hidden="true">i</span></button>';
+        });
+      }
+      if (tab.id === 'spec') html += '        <div class="dist-spec-hotspots" id="spec-hotspots"></div>';
+      if (tab.id === 'cascade' || tab.id === 'spec') html += '        </div>';
       html += '      </div>';
       html += '    </div>';
       html += '  </div>';
@@ -438,6 +508,14 @@
     });
 
     html += '</main>';
+
+    html += '<dialog class="dist-equipment-dialog" id="cascade-detail-dialog" aria-labelledby="cascade-detail-title">';
+    html += '  <div class="dist-video-header">';
+    html += '    <h2 id="cascade-detail-title"></h2>';
+    html += '    <button type="button" class="dist-btn-action" id="cascade-detail-close">Close</button>';
+    html += '  </div>';
+    html += '  <div id="cascade-detail-content"></div>';
+    html += '</dialog>';
 
     html += '<dialog class="dist-video-overlay" id="walkthrough-overlay" aria-labelledby="walkthrough-title">';
     html += '  <div class="dist-video-header">';
@@ -594,11 +672,10 @@
       cPole.innerHTML = h;
 
       // ── Canvas click handler: hit-test against registered zones ────────────
-      var poleCanvas = document.getElementById('canvas-pole');
+      [document.getElementById('canvas-pole'), document.getElementById('canvas-spec')].forEach(function (poleCanvas) {
       if (poleCanvas && !poleCanvas._clickBound) {
         poleCanvas._clickBound = true;
-        poleCanvas.style.cursor = 'crosshair';
-        poleCanvas.addEventListener('click', function (e) {
+        function poleHitAt(e) {
           var rect = poleCanvas.getBoundingClientRect();
           var scaleX = poleCanvas.width / rect.width;
           var scaleY = poleCanvas.height / rect.height;
@@ -610,9 +687,33 @@
             var d = Math.sqrt((mx - z.x) * (mx - z.x) + (my - z.y) * (my - z.y));
             if (d <= z.r) hit = z;
           });
+          return hit;
+        }
+        function setPoleHover(hit) {
+          var callout = hit && hit.source === 'callout' ? hit : null;
+          var previous = poleCanvas._poleHover;
+          poleCanvas.style.cursor = hit ? 'pointer' : '';
+          if ((!previous && !callout) || (previous && callout &&
+              previous.x === callout.x && previous.y === callout.y)) return;
+          poleCanvas._poleHover = callout;
+          if (poleCanvas._poleModel) {
+            poleCanvas._poleHitZones = draw.drawPoleFraming(poleCanvas, poleCanvas._poleModel, callout);
+          }
+        }
+        poleCanvas.addEventListener('pointermove', function (e) { setPoleHover(poleHitAt(e)); });
+        poleCanvas.addEventListener('pointerleave', function () { setPoleHover(null); });
+        poleCanvas.addEventListener('click', function (e) {
+          var hit = poleHitAt(e);
           if (!hit) return;
 
           var CARDS = {
+            primary: {
+              title: 'Primary Distribution Conductors',
+              icon: '⚡',
+              std: 'NESC Rule 235',
+              body: 'Three-phase medium-voltage conductors carry power along the distribution feeder. Their spacing and height provide electrical and public-safety clearances.',
+              road: 'The three upper wires on the crossarm; they continue along the feeder between poles.'
+            },
             insulator: {
               title: 'Pin Insulator',
               icon: '🔵',
@@ -668,6 +769,27 @@
               std: 'IEEE C37.60',
               body: 'Contains the trip logic board, timing settings, and a sealed lead-acid backup battery. The control cable (visible running up the pole) connects to the recloser body. Settings are programmed by the utility: trip time, number of reclose attempts, lockout sequence. Modern reclosers have SCADA communication built into the control box, so the utility sees the trip in real time.',
               road: 'A small grey or beige metal box at ~15 ft on the pole, about the size of a large toolbox. Usually has a padlock. A thin cable runs from it up the pole to the recloser body.'
+            },
+            ct: {
+              title: 'Recloser Current Transformer (CT)',
+              icon: '🔎',
+              std: 'IEEE C37.110',
+              body: 'The current transformer senses feeder current and provides a signal to the recloser control. During a fault, that measurement helps the control decide when to trip and begin its reclosing sequence.',
+              road: 'It is sealed inside the recloser housing, so it is not visible from the road.'
+            },
+            mgn: {
+              title: 'Multi-Grounded Neutral (MGN)',
+              icon: '⏚',
+              std: 'Distribution grounding system',
+              body: 'The neutral conductor provides a grounded reference and a return path for unbalanced current. It is bonded to ground at multiple points along the distribution system.',
+              road: 'A bare conductor below the primary wires, bonded to grounding hardware at each pole.'
+            },
+            telecom: {
+              title: 'Telecommunications Strand',
+              icon: '📡',
+              std: 'NESC Rule 238',
+              body: 'Communications providers attach cable, fiber, or telephone lines in the lower communications space of shared utility poles, separated from supply conductors by required clearances.',
+              road: 'The lowest cable or strand on the pole, below the supply conductors and safety space.'
             }
           };
 
@@ -710,6 +832,7 @@
           wrapper.appendChild(popup);
         });
       }
+      });
     }
 
     // 3. Padmount Controls
@@ -891,7 +1014,7 @@
     if (!cSpec) return;
 
     var h = '<div class="card-header"><h2 class="card-title">📋 Bid4Grid Equipment Sourcing Console</h2><span class="badge blue">INTERACTIVE RFQ</span></div>';
-    h += '<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Illustrative examples only; verify ratings and standards with the manufacturer. Select equipment to view its example nameplate and CAD location:</div>';
+    h += '<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Illustrative examples only; verify ratings and standards with the manufacturer. Select equipment to view its CAD location and expand its specifications:</div>';
 
     var specItems = [
       { id: 'pole_xfmr', icon: '🪵', name: 'Pole-Mount Transformer', std: 'IEEE C57.12.20', rating: '50 kVA 1φ Overhead Can (120/240V)' },
@@ -905,28 +1028,39 @@
     h += '<div class="spec-selector-grid">';
     specItems.forEach(function (sp) {
       var isAct = state.activeApparatus === sp.id;
-      h += '<div class="spec-item-btn ' + (isAct ? 'active' : '') + '" data-spec-id="' + sp.id + '">';
+      h += '<button type="button" class="spec-item-btn ' + (isAct ? 'active' : '') + '" data-spec-id="' + sp.id + '" aria-pressed="' + isAct + '">';
       h += '  <div>';
       h += '    <div class="spec-item-title">' + sp.icon + ' ' + sp.name + '</div>';
       h += '    <div style="font-size:10.5px;color:var(--muted)">' + sp.rating + '</div>';
       h += '  </div>';
       h += '  <span class="spec-item-std">' + sp.std.split('/')[0] + '</span>';
-      h += '</div>';
+      h += '</button>';
+      if (isAct) {
+        h += '<details class="spec-details" data-spec-details="' + sp.id + '"' + (state.specDetailsOpen ? ' open' : '') + '>';
+        h += '  <summary>View specifications</summary>';
+        h += renderActiveNameplateSheet();
+        h += '</details>';
+      }
     });
     h += '</div>';
 
-    // Live Technical Nameplate Sheet based on active selection
-    h += renderActiveNameplateSheet();
-
     cSpec.innerHTML = h;
 
-    // Attach click events to the spec item buttons
+    var details = cSpec.querySelector('.spec-details');
+    details.addEventListener('toggle', function () {
+      if (details.isConnected && details.getAttribute('data-spec-details') === state.activeApparatus) {
+        state.specDetailsOpen = details.open;
+      }
+    });
+
     cSpec.querySelectorAll('.spec-item-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var spId = this.getAttribute('data-spec-id');
-        if (spId) {
+        if (spId && spId !== state.activeApparatus) {
           state.activeApparatus = spId;
+          state.specDetailsOpen = false;
           renderInteractiveSpecPanel();
+          cSpec.querySelector('[data-spec-id="' + spId + '"]').focus({ preventScroll: true });
           redrawActiveCanvas();
         }
       });
@@ -1023,6 +1157,10 @@
       h += '  <span class="spec-prop-label">Control Mechanism:</span><span class="spec-prop-val">Line Drop Compensation (R &amp; X dials)</span>';
       h += '  <span class="spec-prop-label">Reverse Power:</span><span class="spec-prop-val">Bi-directional Distributed Gen Ready</span>';
       h += '</div>';
+      h += '<div style="background:#eff6ff;border-left:3px solid #0284c7;padding:8px 10px;border-radius:0 6px 6px 0;font-size:11.5px;margin-top:8px;line-height:1.5">';
+      h += '<strong>What it does:</strong> Voltage drops along a long feeder — customers at the far end get lower voltage than those near the substation. A step-voltage regulator is a single-phase autotransformer with a motor-driven tap changer that automatically boosts or bucks the voltage in 32 small steps to keep every customer within ANSI Range A (±5%). One regulator per phase, three per feeder. ';
+      h += '<strong>What it looks like:</strong> Same grey oil-filled cylinder as a pole transformer but bigger — roughly the size of a 100 kVA can. Usually mounted on a double crossarm platform, three in a row, mid-feeder.';
+      h += '</div>';
     } else {
       h += '<div class="spec-nameplate-header"><span>IEEE C37.04 BREAKER SPECIFICATION</span><span class="badge purple">SUBSTATION CLASS</span></div>';
       h += '<div class="spec-nameplate-grid">';
@@ -1031,6 +1169,10 @@
       h += '  <span class="spec-prop-label">Continuous Current:</span><span class="spec-prop-val">2000 A</span>';
       h += '  <span class="spec-prop-label">Interrupting kA:</span><span class="spec-prop-val">40 kA Symmetrical</span>';
       h += '  <span class="spec-prop-label">Operating Cycle:</span><span class="spec-prop-val">O-0.3s -CO -3min -CO</span>';
+      h += '</div>';
+      h += '<div style="background:#faf5ff;border-left:3px solid #7c3aed;padding:8px 10px;border-radius:0 6px 6px 0;font-size:11.5px;margin-top:8px;line-height:1.5">';
+      h += '<strong>What it does:</strong> The generator step-up (GSU) breaker is the main disconnect between the generator and the transmission grid. At 245 kV it interrupts fault currents up to 40 kA — that\'s enough energy to vaporize a car. SF6 (sulphur hexafluoride) gas inside the interrupter chamber quenches the arc in microseconds. ';
+      h += '<strong>What it looks like:</strong> You won\'t see one on a distribution pole. These live inside the substation fence — tall white porcelain columns (the bushings) on a metal frame, about 15 ft tall, with a small operating mechanism box at the base.';
       h += '</div>';
     }
 
@@ -1057,6 +1199,83 @@
   }
 
   function bindAllEvents() {
+    var cascadeDialog = document.getElementById('cascade-detail-dialog');
+    var cascadeClose = document.getElementById('cascade-detail-close');
+    var cascadeTitle = document.getElementById('cascade-detail-title');
+    var cascadeContent = document.getElementById('cascade-detail-content');
+
+    document.addEventListener('click', function (event) {
+        var partButton = event.target.closest('[data-spec-part]');
+        if (partButton) {
+          var part = specParts.find(function (item) { return item.id === partButton.getAttribute('data-spec-part'); });
+          if (!part) throw new Error('Unknown equipment detail: ' + partButton.getAttribute('data-spec-part'));
+          cascadeTitle.textContent = part.name;
+          cascadeContent.textContent = '';
+          var partDescription = document.createElement('p');
+          partDescription.textContent = part.description;
+          cascadeContent.appendChild(partDescription);
+          cascadeDialog.showModal();
+          cascadeClose.focus();
+          return;
+        }
+        var button = event.target.closest('[data-cascade-detail]');
+        if (!button) return;
+        var c = state.cascadeResult;
+        var details = {
+          breaker: {
+            title: 'Transmission Circuit Breaker',
+            description: 'Shown as CB-1 near the generator and step-up transformer. Circuit breakers interrupt current to protect and isolate equipment during faults.',
+            values: 'Illustrative equipment: 245 kV class, 2000 A continuous, 40 kA interrupting (IEEE C37.04). Breaker operation is not simulated.'
+          },
+          recloser: {
+            title: 'Automatic Recloser',
+            description: 'Protects the feeder by opening on a fault and automatically attempting to restore power. Persistent faults cause lockout.',
+            values: 'Illustrative equipment: IEEE C37.60, 630 A continuous, 12.5 kA interrupting. Recloser operation is not simulated.'
+          },
+          feeder: {
+            title: 'Primary Feeder',
+            description: 'Carries medium-voltage power from the regulated substation bus toward distribution transformers.',
+            values: 'Construction: ' + (c.feeder.type === 'overhead' ? 'Overhead' : 'Underground') +
+              ' | Length: ' + c.feeder.length_miles.toFixed(1) + ' mi | Load: ' + state.feeder_load_MVA.toFixed(1) +
+              ' MVA | End voltage: ' + c.feeder.end_kV.toFixed(2) + ' kV | Feeder drop: ' + c.feeder.pct_drop.toFixed(2) + '%'
+          },
+          transformer: {
+            title: 'Distribution Transformer',
+            description: 'Steps feeder voltage down to the customer service voltage.',
+            values: 'Rating: ' + c.distTransformer.rating_kVA + ' kVA | Service: ' + c.distTransformer.service_label +
+              ' | Primary: ' + c.distTransformer.primary_kV.toFixed(2) + ' kV | Output: ' + c.distTransformer.voltage_out_V.toFixed(1) + ' V line-to-neutral'
+          },
+          meter: {
+            title: 'Customer Meter',
+            description: 'The service meter is the customer endpoint for the estimated voltage in this model.',
+            values: 'Load: ' + c.customerMeter.load_kW.toFixed(1) + ' kW | Voltage: ' + c.customerMeter.terminal_V.toFixed(1) +
+              ' V line-to-neutral | Total drop: ' + c.customerMeter.total_pct_drop.toFixed(2) + '% | ANSI: ' + c.customerMeter.ansi.code + ' (' + c.customerMeter.ansi.status + ')'
+          }
+        };
+        var detail = details[button.getAttribute('data-cascade-detail')];
+        cascadeTitle.textContent = detail.title;
+        cascadeContent.textContent = '';
+        var description = document.createElement('p');
+        description.textContent = detail.description;
+        var values = document.createElement('p');
+        values.className = 'dist-equipment-values';
+        values.textContent = detail.values;
+        cascadeContent.appendChild(description);
+        cascadeContent.appendChild(values);
+        cascadeDialog.showModal();
+        cascadeClose.focus();
+    });
+    cascadeClose.addEventListener('click', function () { cascadeDialog.close(); });
+    cascadeDialog.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cascadeDialog.close();
+      }
+    });
+    cascadeDialog.addEventListener('click', function (event) {
+      if (event.target === cascadeDialog) cascadeDialog.close();
+    });
+
     function switchTab(tabId) {
       if (!tabId) return;
       state.activeTab = tabId;

@@ -175,8 +175,10 @@ function createMockCanvas(width, height) {
   const segments = [];
   const strokedSegments = [];
   const nodes = [];
+  const filledArcs = [];
   let currentPoint;
   let path = [];
+  let pathArcs = [];
 
   function record(x1, y1, x2, y2) {
     if (x1 < minX) minX = x1;
@@ -198,7 +200,7 @@ function createMockCanvas(width, height) {
       record(x, y, x + w, y + h);
     },
     strokeRect(x, y, w, h) { record(x, y, x + w, y + h); },
-    beginPath() { path = []; currentPoint = undefined; },
+    beginPath() { path = []; pathArcs = []; currentPoint = undefined; },
     moveTo(x, y) { currentPoint = [x, y]; record(x, y, x, y); },
     lineTo(x, y) {
       if (currentPoint) {
@@ -212,10 +214,10 @@ function createMockCanvas(width, height) {
     roundRect(x, y, w, h) { record(x, y, x + w, y + h); },
     bezierCurveTo(cp1x, cp1y, cp2x, cp2y, x, y) { currentPoint = [x, y]; record(x, y, x, y); },
     quadraticCurveTo(cpx, cpy, x, y) { record(x, y, x, y); },
-    arc(x, y, r) { nodes.push([x, y, r]); record(x - r, y - r, x + r, y + r); },
+    arc(x, y, r) { nodes.push([x, y, r]); pathArcs.push([x, y, r]); record(x - r, y - r, x + r, y + r); },
     closePath() { },
     stroke() { path.forEach(segment => strokedSegments.push({ segment, color: this.strokeStyle, dash: this._dash })); },
-    fill() { },
+    fill() { pathArcs.forEach(arc => filledArcs.push({ arc, color: this.fillStyle })); },
     setLineDash(d) { this._dash = d && d.length > 0 && d.some(v => v > 0); },
     measureText(text) { return { width: text.length * 6.5 }; },
     fillText(text, x, y) {
@@ -242,7 +244,8 @@ function createMockCanvas(width, height) {
     getTextBoxes() { return textBoxes; },
     getSegments() { return segments; },
     getStrokedSegments() { return strokedSegments; },
-    getNodes() { return nodes; }
+    getNodes() { return nodes; },
+    getFilledArcs() { return filledArcs; }
   };
 }
 
@@ -264,6 +267,31 @@ verifyDiagramFit('ANSI C84.1 Voltage Profile Curve', c => {
 
 verifyDiagramFit('Residential 120/240V Split-Phase Schematic', c => {
   draw.drawSplitPhaseDiagram(c, splitUnbal);
+});
+
+[
+  ['feeder_recloser', 'AUTOMATIC RECLOSER', ['VACUUM INTERRUPTERS', '15.5 kV (110 kV BIL)', '630 A RMS']],
+  ['voltage_regulator', 'STEP-VOLTAGE REGULATOR', ['WINDING', '578 kVA example', '32 (0.625% each)']],
+  ['gsu_breaker', 'TRANSMISSION CIRCUIT BREAKER', ['SUPPORT FRAME', '245 kV class', '40 kA symmetrical']]
+].forEach(([type, title, expected]) => {
+  const canvas = createMockCanvas(850, 420);
+  const parts = draw.drawEquipmentDetail(canvas, type);
+  const b = canvas.getBounds();
+  ok(b.minX >= 0 && b.maxX <= 850 && b.minY >= 0 && b.maxY <= 420 &&
+    canvas.getText().some(text => text.startsWith(title)), type + ' draws its dedicated diagram within bounds');
+  ok(parts.length >= 4 && new Set(parts.map(part => part.id)).size === parts.length &&
+    parts.every(part => part.name && part.description && part.x >= 10 && part.x <= 840 && part.y >= 10 && part.y <= 410),
+  type + ' provides distinct, in-bounds part details');
+  ok(parts.every(part => canvas.getTextBoxes().every(({ box }) =>
+    part.x + 10 < box[0] || part.x - 10 > box[2] || part.y + 10 < box[1] || part.y - 10 > box[3])),
+  type + ' part markers do not obscure diagram labels');
+  ok(expected.every(text => canvas.getText().includes(text)) &&
+    canvas.getText().includes('EXAMPLE SPECIFICATIONS & RATINGS'),
+  type + ' shows component labels and example ratings');
+  const labels = canvas.getTextBoxes().filter(({ box }) => box[3] < 370);
+  ok(labels.every(({ box }, index) => labels.slice(index + 1).every(next =>
+    box[2] <= next.box[0] || box[0] >= next.box[2] || box[3] <= next.box[1] || box[1] >= next.box[3])),
+  type + ' diagram and specification labels do not overlap');
 });
 
 // 7. Module 2: Overhead & Underground Hardware Canvas Bounds Tests
@@ -377,7 +405,7 @@ const dynamicCascade = core.solveGridCascade({
   gen_kV: 24, gsu_hv_kV: 345, dist_sub_kV: 24.94, service_type: 'commercial_208'
 });
 const cascadeCanvas = createMockCanvas(850, 420);
-draw.drawGridCascade(cascadeCanvas, dynamicCascade, 'feeder');
+const cascadeTargets = draw.drawGridCascade(cascadeCanvas, dynamicCascade, 'feeder');
 const cascadeText = cascadeCanvas.getText();
 ok(cascadeText.includes('24/345 kV'), 'Cascade GSU label reflects selected voltages');
 ok(cascadeText.includes('345/24.94kV'), 'Cascade substation label reflects selected voltages');
@@ -388,7 +416,7 @@ const undergroundCascade = core.solveGridCascade({
   customer_load_kW: 85, service_type: 'commercial_480', gsu_hv_kV: 345
 });
 const undergroundCanvas = createMockCanvas(850, 420);
-draw.drawGridCascade(undergroundCanvas, undergroundCascade);
+const undergroundTargets = draw.drawGridCascade(undergroundCanvas, undergroundCascade);
 const undergroundText = undergroundCanvas.getText();
 ok(undergroundText.includes('SERVICE: 350 ft | 1/0 AWG Al') &&
   undergroundText.includes('CUSTOMER LOAD: 85 kW'),
@@ -398,14 +426,30 @@ ok(undergroundText.includes('Feeder: 500 kcmil Cu') &&
   'Cascade specification cards reflect the selected feeder and grid voltage');
 const hasLine = (canvas, expected) =>
   canvas.getSegments().some(segment => segment.every((value, index) => value === expected[index]));
-ok(hasLine(undergroundCanvas, [507, 175, 623, 175]) &&
-  hasLine(undergroundCanvas, [553, 170, 573, 170]) &&
-  !hasLine(undergroundCanvas, [563, 157, 563, 183]),
+ok(hasLine(undergroundCanvas, [541, 175, 623, 175]) &&
+  hasLine(undergroundCanvas, [569, 170, 589, 170]) &&
+  !hasLine(undergroundCanvas, [579, 157, 579, 183]),
   'Underground feeder uses a continuous line and cable symbol instead of a pole');
-ok(hasLine(cascadeCanvas, [507, 175, 623, 175]) &&
-  hasLine(cascadeCanvas, [563, 157, 563, 183]) &&
-  !hasLine(cascadeCanvas, [553, 170, 573, 170]),
+ok(hasLine(cascadeCanvas, [541, 175, 623, 175]) &&
+  hasLine(cascadeCanvas, [579, 157, 579, 183]) &&
+  !hasLine(cascadeCanvas, [569, 170, 589, 170]),
   'Overhead feeder uses a continuous line and pole symbol');
+for (const [name, canvas, targets, overhead] of [
+  ['overhead', cascadeCanvas, cascadeTargets, true],
+  ['underground', undergroundCanvas, undergroundTargets, false]
+]) {
+  const { breaker, recloser, feeder, transformer, meter } = targets;
+  const nodes = canvas.getNodes();
+  const feederSymbol = overhead
+    ? [feeder.x, feeder.y - 18, feeder.x, feeder.y + 8]
+    : [feeder.x - 10, feeder.y - 5, feeder.x + 10, feeder.y - 5];
+  ok(hasLine(canvas, [breaker.x - 9, breaker.y - 9, breaker.x - 9, breaker.y + 9]) &&
+    hasLine(canvas, feederSymbol) &&
+    hasLine(canvas, [recloser.x - 7, recloser.y + 7, recloser.x + 7, recloser.y - 7]) &&
+    nodes.some(([x, y, r]) => x === transformer.x - 5.5 && y === transformer.y && r === 10) &&
+    nodes.some(([x, y, r]) => x === meter.x && y === meter.y && r === 12),
+    name + ' cascade detail targets align with equipment symbols');
+}
 
 const radialCanvas = createMockCanvas(850, 420);
 draw.drawPadmountEnclosure(radialCanvas, core.getHardwareModel('padmount', { loopFeed: false, kVA: 1500 }), 'transformer');
@@ -518,6 +562,107 @@ const selectedFeederLabels = cascadeCanvas.getTextBoxes().filter(({ text }) =>
   text === 'FEEDER' || text.endsWith('3φ OH') || /\d+A \| [\d.]+kV/.test(text));
 ok(selectedFeederLabels.length === 3 && selectedFeederLabels.every(({ box }) => box[1] > 205),
   'Selected feeder halo stays clear of the feeder labels');
+function textBoxesOverlap(a, b) {
+  return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+}
+const breakerCanvas = createMockCanvas(850, 420);
+const breakerTarget = draw.drawGridCascade(breakerCanvas, dynamicCascade, null, 'gsu_breaker').breaker;
+const breakerLabels = breakerCanvas.getTextBoxes().filter(({ text }) =>
+  ['G1 Gen', 'CB-1', '245kV SF6', 'GSU T1', '24 kV (100MVA)', '24/345 kV'].includes(text));
+const centerX = label => (label.box[0] + label.box[2]) / 2;
+const genLabel = breakerLabels.find(({ text }) => text === 'G1 Gen');
+const gsuLabel = breakerLabels.find(({ text }) => text === 'GSU T1');
+ok(genLabel && gsuLabel && breakerTarget.x - centerX(genLabel) >= 55 &&
+  centerX(gsuLabel) - breakerTarget.x >= 55,
+  'Generator, breaker and GSU have room between their symbols');
+ok(breakerLabels.length === 6 && breakerLabels.every(({ box }) => {
+  const [left, top, right, bottom] = box;
+  const nearestX = Math.max(left, Math.min(breakerTarget.x, right));
+  const nearestY = Math.max(top, Math.min(breakerTarget.y, bottom));
+  const nearest = Math.hypot(nearestX - breakerTarget.x, nearestY - breakerTarget.y);
+  const farthest = Math.max(...[left, right].flatMap(x =>
+    [top, bottom].map(y => Math.hypot(x - breakerTarget.x, y - breakerTarget.y))));
+  return farthest < 32.5 || nearest > 42;
+}), 'Selected breaker highlight stays clear of generation equipment labels');
+const cascadeLabels = cascadeCanvas.getTextBoxes();
+const transformerLabels = cascadeLabels.filter(({ text }) => text === 'Distribution' || text === 'Transformer');
+const meterLabel = cascadeLabels.find(({ text }) => text === 'kWh');
+ok(transformerLabels.length === 2 && meterLabel &&
+  transformerLabels.every(({ box }) => !textBoxesOverlap(box, meterLabel.box)),
+'Distribution Transformer label stays clear of the meter label');
+for (const poleType of [
+  { type: 'transformer', hasTransformer: true, title: 'TRANSFORMER SERVICE POLE', callouts: ['insulator', 'crossarm', 'arrester', 'cutout', 'transformer', 'servicedrop', 'mgn', 'telecom'], itemCount: 6, noteHeight: 272, hasHint: true },
+  { type: 'recloser', hasTransformer: false, title: 'RECLOSER PROTECTION POLE', callouts: ['primary', 'arrester', 'recloser', 'ct', 'ctrlbox', 'mgn'], itemCount: 6, noteHeight: 272, hasHint: true },
+  { type: 'tangent', hasTransformer: false, title: 'TANGENT PASS-THROUGH POLE', callouts: ['primary', 'primary', 'primary', 'crossarm', 'mgn', 'telecom'], itemCount: 4, noteHeight: 220, hasHint: false }
+]) {
+  const pole = core.getHardwareModel('pole', {
+    hasTransformer: poleType.hasTransformer,
+    primary_kV: 13.2,
+    poleType: poleType.type
+  });
+  const poleCanvas = createMockCanvas(850, 420);
+  const poleHitZones = draw.drawPoleFraming(poleCanvas, pole);
+  const boxes = poleCanvas.getTextBoxes();
+  const calloutZones = poleHitZones.filter(zone => zone.source === 'callout');
+  const titleIndex = boxes.findIndex(({ text }) => text.startsWith(poleType.title));
+  const noteIndex = boxes.findIndex(({ text }) => text === '🚗  WHAT YOU SEE FROM THE ROAD');
+  const noteEnd = poleType.hasHint
+    ? boxes.findIndex(({ text }, index) => index > noteIndex && text === '💡 Click any numbered component for detail')
+    : boxes.findIndex(({ text }, index) => index > noteIndex && text === 'System Neutral (MGN)');
+  const noteContent = boxes.slice(noteIndex + 1, noteEnd);
+  const maxNoteY = 56 + poleType.noteHeight - (poleType.hasHint ? 20 : 8);
+  const overlaps = noteContent.some(({ box }, index) =>
+    noteContent.slice(index + 1).some(next => textBoxesOverlap(box, next.box)));
+  const calloutOverlapsHeader = calloutZones.some(zone => {
+    const bubbleBox = [zone.x - zone.r, zone.y - zone.r, zone.x + zone.r, zone.y + zone.r];
+    return boxes.slice(0, 2).some(header => textBoxesOverlap(bubbleBox, header.box));
+  });
+
+  ok(pole.poleType === poleType.type && titleIndex >= 0,
+    poleType.type + ' selection renders the matching pole diagram');
+  ok(calloutZones.length === poleType.callouts.length &&
+    calloutZones.every((zone, index) => zone.id === poleType.callouts[index] && zone.r === 12),
+    poleType.type + ' numbered callouts have clickable detail targets');
+  const bubbleColor = (canvas, zone) => {
+    const bubble = canvas.getFilledArcs().find(({ arc }) =>
+      arc[0] === zone.x && arc[1] === zone.y && arc[2] === 9);
+    return bubble && bubble.color;
+  };
+  ok(calloutZones.every(hoveredCallout => {
+    const hoverCanvas = createMockCanvas(850, 420);
+    draw.drawPoleFraming(hoverCanvas, pole, hoveredCallout);
+    return calloutZones.every(zone => zone === hoveredCallout
+      ? bubbleColor(hoverCanvas, zone) !== bubbleColor(poleCanvas, zone)
+      : bubbleColor(hoverCanvas, zone) === bubbleColor(poleCanvas, zone));
+  }),
+  poleType.type + ' highlights only the hovered numbered callout');
+  ok(noteIndex >= 0 && noteEnd > noteIndex && noteContent.length >= poleType.itemCount &&
+    noteContent.every(({ box }) => box[0] >= 530 && box[2] <= 820 && box[3] <= maxNoteY) && !overlaps,
+    poleType.type + ' road descriptions stay inside the panel without overlapping');
+  ok(!calloutOverlapsHeader, poleType.type + ' top callouts clear the title and subtitle');
+  if (poleType.type === 'transformer') {
+    const transformerCallout = calloutZones.find(zone => zone.id === 'transformer');
+    const transformerLabel = boxes.find(({ text }) => text === '50 kVA Transformer Can');
+    const nearbyLabels = boxes.filter(({ text }) =>
+      text === 'System Neutral (MGN)' || text === '120/240 V Service Drop');
+    const bubble = [transformerCallout.x - 9, transformerCallout.y - 9,
+      transformerCallout.x + 9, transformerCallout.y + 9];
+    ok(transformerLabel && nearbyLabels.length === 2 &&
+      nearbyLabels.every(({ box }) => !textBoxesOverlap(box, transformerLabel.box) && !textBoxesOverlap(box, bubble)),
+    'Transformer #5 callout clears the neutral and service-drop labels');
+  }
+  if (poleType.type === 'recloser') {
+    const ctLabel = boxes.find(({ text }) => text === 'Internal CT (senses fault)');
+    ok(ctLabel && ctLabel.box[2] <= 530,
+      'Recloser #4 label stays clear of the road-description panel');
+  }
+  if (poleType.type === 'tangent') {
+    const phaseBLabel = boxes.find(({ text }) => text === 'Phase B ACSR');
+    const phaseLines = [[205, 53, 245, 53], [280, 53, 320, 53], [355, 53, 395, 53]];
+    ok(phaseBLabel && phaseLines.every(line => !intersectsBox(line, phaseBLabel.box)),
+      'Tangent Phase B label stays clear of the phase conductors');
+  }
+}
 verifyClearLabels('Cascade service', c => draw.drawGridCascade(c, undergroundCascade),
   text => text.startsWith('SERVICE:') || text.startsWith('CUSTOMER LOAD:'));
 verifyClearLabels('Pole callouts and telemetry', c => draw.drawPoleFraming(c, poleModel),

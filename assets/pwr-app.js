@@ -172,7 +172,7 @@
               <span>💡</span>
               <span id="topic-guide-title">Basics &amp; 3-Phase Power Fundamentals</span>
             </div>
-            <button type="button" class="pwr-topic-toggle-btn" id="guide-toggle-label">– Hide Details</button>
+            <button type="button" class="pwr-topic-toggle-btn" id="guide-toggle-label" aria-expanded="true" aria-controls="topic-guide-body">▲ Hide Guide</button>
           </div>
           <div class="pwr-topic-body" id="topic-guide-body">
             <div>
@@ -680,7 +680,8 @@
       var body = document.getElementById('topic-guide-body');
       var label = document.getElementById('guide-toggle-label');
       body.style.display = state.guideOpen ? 'grid' : 'none';
-      label.textContent = state.guideOpen ? '– Hide Details' : '+ Show Guide';
+      label.textContent = state.guideOpen ? '▲ Hide Guide' : '▼ Show Guide';
+      label.setAttribute('aria-expanded', String(state.guideOpen));
     });
 
     // Connection Segmented Button in Tab 1
